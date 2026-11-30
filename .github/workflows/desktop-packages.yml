@@ -163,7 +163,7 @@ jobs:
             x86_64-apple-darwin) arch=x86_64 ;;
             *) exit 1 ;;
           esac
-          lipo -verify_arch "$arch" "$app/Contents/MacOS/launchdock"
+          lipo "$app/Contents/MacOS/launchdock" -verify_arch "$arch"
           if [[ -n "$APPLE_SIGNING_IDENTITY" ]]; then
             xcrun stapler validate "$app"
             spctl --assess --type execute --verbose=2 "$app"
