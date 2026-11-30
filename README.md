@@ -51,6 +51,18 @@ npm run tauri build -- --bundles nsis  # 仅 Windows NSIS 安装程序
 
 各平台的安装、启动、添加、分类、打开与重启恢复仍需在对应系统上实际验收。
 
+### macOS 提示应用已损坏
+
+未使用 Apple Developer ID 签名并公证的安装包，在下载后可能被 macOS Gatekeeper 提示“已损坏”。确认安装包来自本项目且可信后，先将 LaunchDock 拖入“应用程序”，然后在终端执行：
+
+```bash
+xattr -dr com.apple.quarantine /Applications/LaunchDock.app
+```
+
+再打开 LaunchDock。如果仍然无法打开，请重新下载安装包；该命令不能修复真正损坏或签名被修改的文件。
+
+要让下载的安装包通过 Gatekeeper，仓库管理员需要在 GitHub Actions secrets 中配置 `APPLE_CERTIFICATE`（Developer ID Application 证书及私钥导出的 `.p12` 文件的 base64 内容）、`APPLE_CERTIFICATE_PASSWORD`、`APPLE_SIGNING_IDENTITY`、`APPLE_ID`、`APPLE_PASSWORD`（Apple ID 专用 App 密码）和 `APPLE_TEAM_ID`。六项必须全部配置，构建时 Tauri 才能签名并提交 Apple 公证；工作流会检查签名、架构和公证票据。未配置时仍可构建，但安装包未公证，可能需要上述步骤。配置前生成的安装包不会自动获得公证，需要重新构建。
+
 ### GitHub Actions 打包
 
 推送到 `main` 会先运行前端检查与测试，再并行生成 Windows x64 的 NSIS 安装包、macOS Apple Silicon 和 Intel 的 DMG，以及 Linux x64 的 DEB 和 AppImage。需要临时打包时，可以在 **Actions → Desktop packages → Run workflow** 手动运行。完成后，从该次运行的 **Artifacts** 下载对应平台的压缩包。 [GitHub Actions](https://github.com/sliencio/LaunchDock/actions/workflows/desktop-packages.yml)
