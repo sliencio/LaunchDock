@@ -3,6 +3,7 @@ name: Desktop packages
 on:
   push:
     branches: [main]
+    tags: ["v*"]
   workflow_dispatch:
 
 permissions:
@@ -24,6 +25,17 @@ jobs:
         with:
           node-version: "24"
           cache: npm
+      - name: Verify release version
+        if: github.ref_type == 'tag'
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          node -e '
+            const { version } = require("./src-tauri/tauri.conf.json");
+            if (process.env.RELEASE_TAG !== "v" + version) {
+              throw new Error("发布标签必须匹配应用版本 v" + version);
+            }
+          '
       - run: npm ci
       - run: npm run check
       - run: npm test
@@ -111,3 +123,45 @@ jobs:
           name: LaunchDock-${{ matrix.platform }}
           path: desktop-packages/
           if-no-files-found: error
+
+  release:
+    name: Publish GitHub Release
+    if: github.ref_type == 'tag'
+    needs: package
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: LaunchDock-*
+          path: release-assets
+
+      - name: Publish installers
+        shell: bash
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          shopt -s nullglob
+          assets=()
+          for pattern in \
+            'release-assets/LaunchDock-windows-x64/*.exe' \
+            'release-assets/LaunchDock-macos-arm64/*.dmg' \
+            'release-assets/LaunchDock-macos-x64/*.dmg' \
+            'release-assets/LaunchDock-linux-x64/*.deb' \
+            'release-assets/LaunchDock-linux-x64/*.AppImage'; do
+            mapfile -t files < <(compgen -G "$pattern")
+            if (( ${#files[@]} != 1 )); then
+              printf '预期恰好找到一个安装包：%s\n' "$pattern" >&2
+              exit 1
+            fi
+            assets+=("${files[0]}")
+          done
+
+          options=(--verify-tag --generate-notes --title "LaunchDock $RELEASE_TAG")
+          if [[ "$RELEASE_TAG" == *-* ]]; then
+            options+=(--prerelease)
+          fi
+          gh release create "$RELEASE_TAG" "${assets[@]}" "${options[@]}"
