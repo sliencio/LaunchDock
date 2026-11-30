@@ -255,6 +255,30 @@
     };
   }
 
+  function deleteSelectedLinks(ids: string[]) {
+    confirmation = {
+      title: t("deleteSelected"),
+      message: t("deleteSelectedConfirm", { count: ids.length }),
+      confirmLabel: t("deleteSelected"),
+      danger: true,
+      action: async () => {
+        data = await api.deleteLinks(ids);
+        pushToast("success", t("deletedSelected", { count: ids.length }));
+      },
+    };
+  }
+
+  async function moveSelectedLinks(ids: string[], categoryId: string) {
+    try {
+      data = await api.moveLinksToCategory(ids, categoryId);
+      pushToast("success", t("movedSelected", { count: ids.length }));
+      return true;
+    } catch (error) {
+      pushToast("error", localizedError(error));
+      return false;
+    }
+  }
+
   function moveLink(link: LinkItem, offset: number) {
     void apply(() => api.moveLink(link.id, offset));
   }
@@ -418,6 +442,9 @@
       {#key selected.id}
         <LinkList
           category={selected}
+          {categories}
+          onDeleteSelected={deleteSelectedLinks}
+          onMoveSelected={moveSelectedLinks}
           links={currentLinks}
           onAdd={addLink}
           onOpen={openLink}

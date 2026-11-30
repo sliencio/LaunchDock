@@ -22,6 +22,9 @@ export const updateLink = (id: string, input: LinkInput) =>
   invoke<AppData>("update_link", { id, input });
 
 export const deleteLink = (id: string) => invoke<AppData>("delete_link", { id });
+export const deleteLinks = (ids: string[]) => invoke<AppData>("delete_links", { ids });
+export const moveLinksToCategory = (ids: string[], categoryId: string) =>
+  invoke<AppData>("move_links_to_category", { ids, categoryId });
 
 export const moveLink = (id: string, offset: number) =>
   invoke<AppData>("move_link", { id, offset });

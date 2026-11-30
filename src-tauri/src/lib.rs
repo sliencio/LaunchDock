@@ -30,6 +30,8 @@ pub fn run() {
             commands::create_link,
             commands::update_link,
             commands::delete_link,
+            commands::delete_links,
+            commands::move_links_to_category,
             commands::move_link,
             commands::place_link,
             commands::place_category,

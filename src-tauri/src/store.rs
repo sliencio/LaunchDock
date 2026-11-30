@@ -251,6 +251,36 @@ impl Store {
         })
     }
 
+    pub fn delete_links(&mut self, ids: &[String]) -> Result<AppData, String> {
+        self.validate_link_ids(ids)?;
+        self.mutate(|data| {
+            data.links.retain(|link| !ids.contains(&link.id));
+            Ok(())
+        })
+    }
+
+    pub fn move_links_to_category(&mut self, ids: &[String], category_id: &str) -> Result<AppData, String> {
+        self.validate_link_ids(ids)?;
+        if !self.data.categories.iter().any(|category| category.id == category_id) {
+            return Err("分类不存在".into());
+        }
+        self.mutate(|data| {
+            for link in &mut data.links {
+                if ids.contains(&link.id) {
+                    link.category_id = category_id.to_string();
+                }
+            }
+            Ok(())
+        })
+    }
+
+    fn validate_link_ids(&self, ids: &[String]) -> Result<(), String> {
+        if ids.is_empty() || ids.iter().any(|id| !self.data.links.iter().any(|link| &link.id == id)) {
+            return Err("条目不存在".into());
+        }
+        Ok(())
+    }
+
     /// Moves a link one step within its category. Links of other categories
     /// keep their positions, and edges are no-ops.
     pub fn move_link(&mut self, id: &str, offset: i32) -> Result<AppData, String> {
@@ -610,6 +640,30 @@ mod tests {
         let path = test.dir.join(DATA_FILE);
         let reloaded = Store::load(path);
         assert_eq!(reloaded.snapshot().categories, data.categories);
+    }
+
+    #[test]
+    fn batch_links_are_validated_and_persisted_together() {
+        let mut test = test_store("batch-links");
+        let source = test.store.snapshot().default_category_id;
+        let target = test.store.snapshot().categories[1].id.clone();
+        let (_, a) = test.store.create_link(directory_link(&source, &test.dir, "一")).unwrap();
+        let (_, b) = test.store.create_link(directory_link(&source, &test.dir, "二")).unwrap();
+        let (_, c) = test.store.create_link(directory_link(&source, &test.dir, "三")).unwrap();
+
+        assert!(test.store.move_links_to_category(&[a.clone(), "missing".into()], &target).is_err());
+        assert!(test.store.delete_links(&[a.clone(), "missing".into()]).is_err());
+        assert_eq!(link_names(&test.store.snapshot(), &source), vec!["一", "二", "三"]);
+        assert!(test.store.move_links_to_category(&[a.clone()], "missing").is_err());
+
+        test.store.move_links_to_category(&[a.clone(), c.clone()], &target).unwrap();
+        let reloaded = Store::load(test.dir.join(DATA_FILE));
+        assert_eq!(link_names(&reloaded.snapshot(), &target), vec!["一", "三"]);
+        assert_eq!(link_names(&reloaded.snapshot(), &source), vec!["二"]);
+        test.store.delete_links(&[a, c]).unwrap();
+        let reloaded = Store::load(test.dir.join(DATA_FILE));
+        assert_eq!(link_names(&reloaded.snapshot(), &source), vec!["二"]);
+        assert_eq!(reloaded.snapshot().links[0].id, b);
     }
 
     #[test]

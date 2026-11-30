@@ -6,12 +6,16 @@
   import KindIcon from "./KindIcon.svelte";
 
   let {
-    category, links, onAdd, onOpen, onReveal, onCopy, onEdit, onDelete, onMove,
+    category, categories, links, onAdd, onOpen, onReveal, onCopy, onEdit, onDelete, onMove,
+    onDeleteSelected, onMoveSelected,
     dragging, onDragLinkStart, onDragEnd, onPlaceLink, onDropLink,
     dropCategory = $bindable(null),
   }: {
     category: Category;
+    categories: Category[];
     links: LinkItem[];
+    onDeleteSelected: (ids: string[]) => void;
+    onMoveSelected: (ids: string[], categoryId: string) => Promise<boolean>;
     onAdd: () => void;
     onOpen: (link: LinkItem) => void;
     onReveal: (link: LinkItem) => void;
@@ -63,8 +67,31 @@
   let menu = $state<{ link: LinkItem; x: number; y: number } | null>(null);
   let menuNode = $state<HTMLDivElement>();
   let menuAnchor: HTMLButtonElement | null = null;
+  let selecting = $state(false);
+  let chosen = $state<string[]>([]);
+  let batchBusy = $state(false);
+  const selectedIds = $derived(links.filter((link) => chosen.includes(link.id)).map((link) => link.id));
+  const allSelected = $derived(links.length > 0 && selectedIds.length === links.length);
+
+  function toggleLink(id: string) {
+    chosen = chosen.includes(id) ? chosen.filter((item) => item !== id) : [...chosen, id];
+  }
+
+  async function moveSelected(event: Event) {
+    const select = event.currentTarget as HTMLSelectElement;
+    const categoryId = select.value;
+    select.value = "";
+    if (!categoryId || !selectedIds.length || batchBusy) return;
+    batchBusy = true;
+    try {
+      if (await onMoveSelected(selectedIds, categoryId)) chosen = [];
+    } finally {
+      batchBusy = false;
+    }
+  }
 
   function startDrag(event: PointerEvent, link: LinkItem, from: number) {
+    if (selecting) return;
     if (event.button !== 0 || !event.isPrimary || pointer || preview || dragging) return;
     const handle = event.currentTarget as HTMLElement;
     if (event.pointerType === "touch" && !handle.classList.contains("drag-handle")) return;
@@ -75,6 +102,7 @@
   }
 
   function openFromRow(event: MouseEvent, link: LinkItem) {
+    if (selecting) { toggleLink(link.id); return; }
     if (event.detail > 0 && blockedClick === link.id) return;
     onOpen(link);
   }
@@ -200,6 +228,7 @@
 
   async function showMenu(event: MouseEvent, link: LinkItem) {
     event.preventDefault();
+    if (selecting) return;
     if (dragging || preview) return;
     const row = (event.currentTarget as HTMLElement).closest(".link-row");
     menuAnchor = row?.querySelector<HTMLButtonElement>(".more-action") ?? null;
@@ -289,13 +318,32 @@
       <h2>{category.name}</h2>
       <p>{links.length === 0 ? t("noItems") : t("itemCount", { count: links.length })}</p>
     </div>
+    <div class="toolbar-actions">
+    <button class="btn ghost" disabled={links.length === 0 && !selecting} onclick={() => { selecting = !selecting; chosen = []; closeMenu(); }}>
+      {selecting ? t("done") : t("selectItems")}
+    </button>
     <button class="btn primary" onclick={onAdd}>
       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
         <path d="M12 5v14M5 12h14" />
       </svg>
       {t("addLink")}
     </button>
+    </div>
   </header>
+
+  {#if selecting}
+    <div class="batch-toolbar">
+      <label class="select-all"><input type="checkbox" checked={allSelected} onchange={() => { chosen = allSelected ? [] : links.map((link) => link.id); }} /> {t("selectAll")}</label>
+      <span aria-live="polite">{t("selectedCount", { count: selectedIds.length })}</span>
+      <select class="select" aria-label={t("moveSelected")} value="" disabled={!selectedIds.length || batchBusy || categories.length < 2} onchange={moveSelected}>
+        <option value="">{t("moveSelected")}</option>
+        {#each categories.filter((item) => item.id !== category.id) as destination (destination.id)}
+          <option value={destination.id}>{destination.name}</option>
+        {/each}
+      </select>
+      <button class="btn danger" disabled={!selectedIds.length || batchBusy} onclick={() => onDeleteSelected(selectedIds)}>{t("deleteSelected")}</button>
+    </div>
+  {/if}
 
   <div class="list-area" bind:this={area} onscroll={() => closeMenu()}>
     {#if links.length === 0}
@@ -314,6 +362,9 @@
             style:--row-shift={rowShift(index) + "px"}
             oncontextmenu={(event) => showMenu(event, link)}
           >
+            {#if selecting}
+              <input class="row-checkbox" type="checkbox" aria-label={t("selectNamed", { name: link.name })} checked={selectedIds.includes(link.id)} onchange={() => toggleLink(link.id)} />
+            {:else}
             <button
               type="button"
               class="icon-btn drag-handle"
@@ -324,21 +375,24 @@
             >
               <ActionIcon name="grip" size={15} />
             </button>
+            {/if}
             <button
               type="button"
               class="link-main"
               onclick={(event) => openFromRow(event, link)}
               onpointerdown={(event) => startDrag(event, link, index)}
-              title={actionLabel(link)}
+              title={selecting ? t("selectNamed", { name: link.name }) : actionLabel(link)}
             >
               {@render linkDetails(link)}
             </button>
+            {#if !selecting}
             <button class="icon-btn primary-action" type="button" title={actionLabel(link)} aria-label={actionLabel(link)} onclick={() => onOpen(link)}>
               <ActionIcon name={actionIcon(link)} />
             </button>
             <button class="icon-btn more-action" type="button" title={t("moreActions")} aria-label={t("moreActions")} aria-haspopup="menu" aria-expanded={menu?.link.id === link.id} onclick={(event) => showMenu(event, link)}>
               <ActionIcon name="more" />
             </button>
+            {/if}
           </li>
         {/each}
       </ul>
@@ -406,6 +460,11 @@
   .heading {
     min-width: 0;
   }
+  .toolbar-actions, .batch-toolbar { display: flex; align-items: center; gap: 8px; }
+  .batch-toolbar { flex-wrap: wrap; padding: 10px 28px; border-bottom: 1px solid var(--border); color: var(--text-muted); font-size: 13px; }
+  .batch-toolbar select { max-width: 220px; min-width: 0; }
+  .select-all { display: flex; align-items: center; gap: 5px; }
+  .row-checkbox { flex: 0 0 auto; margin: 0 5px; }
   .heading h2 {
     margin: 0;
     font-size: 21px;

@@ -88,6 +88,16 @@ pub fn delete_link(state: State<'_, AppState>, id: String) -> Result<AppData, St
 }
 
 #[tauri::command]
+pub fn delete_links(state: State<'_, AppState>, ids: Vec<String>) -> Result<AppData, String> {
+    lock_store(&state)?.delete_links(&ids)
+}
+
+#[tauri::command]
+pub fn move_links_to_category(state: State<'_, AppState>, ids: Vec<String>, category_id: String) -> Result<AppData, String> {
+    lock_store(&state)?.move_links_to_category(&ids, &category_id)
+}
+
+#[tauri::command]
 pub fn move_link(state: State<'_, AppState>, id: String, offset: i32) -> Result<AppData, String> {
     lock_store(&state)?.move_link(&id, offset)
 }
