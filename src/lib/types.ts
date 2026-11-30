@@ -3,6 +3,7 @@ export type TargetKind = "url" | "file" | "directory" | "app";
 export interface Category {
   id: string;
   name: string;
+  starter?: "starterCommon" | "starterWork" | "starterTools";
 }
 
 export interface LinkItem {

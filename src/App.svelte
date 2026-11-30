@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import { getVersion } from "@tauri-apps/api/app";
   import { getCurrentWebview } from "@tauri-apps/api/webview";
   import type {
     AppData,
@@ -10,12 +11,13 @@
     ToastMessage,
   } from "./lib/types";
   import * as api from "./lib/api";
-  import { friendlyError } from "./lib/detect";
+  import { localizedError, applyPreferences, currentLocale, observeSystemTheme, refreshSystemLocale, t } from "./lib/preferences.svelte";
   import CategorySidebar from "./lib/components/CategorySidebar.svelte";
   import LinkList from "./lib/components/LinkList.svelte";
   import LinkDialog from "./lib/components/LinkDialog.svelte";
   import PromptDialog from "./lib/components/PromptDialog.svelte";
   import ConfirmDialog from "./lib/components/ConfirmDialog.svelte";
+  import SettingsDialog from "./lib/components/SettingsDialog.svelte";
   import Toasts from "./lib/components/Toasts.svelte";
 
   type LinkDialogState = {
@@ -40,6 +42,8 @@
     action: () => Promise<void>;
   };
 
+  let version = $state("");
+  let settingsOpen = $state(false);
   let data = $state<AppData | null>(null);
   let loading = $state(true);
   let loadError = $state<string | null>(null);
@@ -51,8 +55,12 @@
   let confirmation = $state<ConfirmState | null>(null);
   let dragging = $state<DragState | null>(null);
   let dropActive = $state(false);
+  let dropCategory = $state<string | null>(null);
 
-  const categories = $derived(data?.categories ?? []);
+  const categories = $derived(data?.categories.map((category) => ({
+    ...category,
+    name: category.starter ? t(category.starter) : category.name,
+  })) ?? []);
   const links = $derived(data?.links ?? []);
   const selected = $derived(
     categories.find((category) => category.id === selectedId) ??
@@ -88,8 +96,7 @@
     loadError = null;
 
     if (!inTauri()) {
-      loadError =
-        "请在 Tauri 桌面窗口中运行 LaunchDock：使用 npm run tauri dev，而不是直接在浏览器中打开页面。";
+      loadError = t("desktopRequired");
       loading = false;
       return;
     }
@@ -98,18 +105,21 @@
       const result = await api.loadData();
       data = result.data;
       selectedId = result.data.defaultCategoryId;
-      if (result.warning) pushToast("warning", result.warning);
+      if (result.warning) pushToast("warning", localizedError(result.warning, "recovered"));
     } catch (error) {
-      loadError = friendlyError(error);
+      loadError = localizedError(error);
     } finally {
       loading = false;
     }
   }
 
+  onMount(observeSystemTheme);
+
   onMount(() => {
     void load();
     if (!inTauri()) return;
 
+    void getVersion().then((value) => (version = value)).catch(console.error);
     let disposed = false;
     let stop: (() => void) | undefined;
 
@@ -139,7 +149,9 @@
     };
   });
 
-  // Keep the selection valid after categories change.
+  $effect(applyPreferences);
+
+  // 分组变更后保留有效的选中项。
   $effect(() => {
     const list = categories;
     if (list.length === 0) return;
@@ -150,30 +162,38 @@
     }
   });
 
+  function checkCategoryName(value: string, exceptId?: string) {
+    if (categories.some((item) => item.id !== exceptId && item.name === value.trim())) {
+      throw new Error(t("duplicateCategory"), { cause: "duplicateCategory" });
+    }
+  }
+
   function addCategory() {
     prompt = {
-      title: "新建分类",
-      label: "分类名称",
+      title: t("newCategory"),
+      label: t("categoryName"),
       value: "",
-      submitLabel: "创建",
+      submitLabel: t("create"),
       action: async (value) => {
+        checkCategoryName(value);
         const result = await api.createCategory(value);
         data = result.data;
         selectedId = result.id;
-        pushToast("success", `已创建分类「${value.trim()}」`);
+        pushToast("success", t("createdCategory"));
       },
     };
   }
 
   function renameCategory(category: Category) {
     prompt = {
-      title: "重命名分类",
-      label: "分类名称",
+      title: t("renameCategory"),
+      label: t("categoryName"),
       value: category.name,
-      submitLabel: "保存",
+      submitLabel: t("save"),
       action: async (value) => {
+        checkCategoryName(value, category.id);
         data = await api.renameCategory(category.id, value);
-        pushToast("success", "分类已重命名");
+        pushToast("success", t("renamedCategory"));
       },
     };
   }
@@ -183,24 +203,24 @@
     const count = data.links.filter(
       (link) => link.categoryId === category.id,
     ).length;
-    const fallback = data.categories.find(
+    const fallback = categories.find(
       (item) => item.id === data!.defaultCategoryId,
     );
     const message =
       count === 0
-        ? `分类「${category.name}」是空的，删除后不可撤销。`
-        : `分类「${category.name}」中的 ${count} 个条目将移动到「${fallback?.name ?? "默认分类"}」分类。`;
+        ? t("deleteEmptyCategory", { name: category.name })
+        : t("deleteFilledCategory", { name: category.name, fallback: fallback?.name ?? t("defaultTag") });
 
     confirmation = {
-      title: "删除分类",
+      title: t("deleteCategory"),
       message,
-      confirmLabel: "删除分类",
+      confirmLabel: t("deleteCategory"),
       danger: true,
       action: async () => {
         const next = await api.deleteCategory(category.id);
         data = next;
         if (selectedId === category.id) selectedId = next.defaultCategoryId;
-        pushToast("success", `已删除分类「${category.name}」`);
+        pushToast("success", t("deletedCategory"));
       },
     };
   }
@@ -224,13 +244,13 @@
 
   function deleteLink(link: LinkItem) {
     confirmation = {
-      title: "删除条目",
-      message: `删除「${link.name}」？此操作不可撤销。`,
-      confirmLabel: "删除条目",
+      title: t("deleteLink"),
+      message: t("deleteLinkConfirm", { name: link.name }),
+      confirmLabel: t("deleteLink"),
       danger: true,
       action: async () => {
         data = await api.deleteLink(link.id);
-        pushToast("success", `已删除「${link.name}」`);
+        pushToast("success", t("deletedLink"));
       },
     };
   }
@@ -279,28 +299,22 @@
   async function importPaths(paths: string[]) {
     if (!data || !selected) return;
     const categoryId = selected.id;
-    const categoryName = selected.name;
-
     try {
       const result = await api.importPaths(categoryId, paths);
       data = result.data;
 
       if (result.added > 0) {
-        pushToast("success", `已添加 ${result.added} 个条目到「${categoryName}」`);
+        pushToast("success", t("importedCount", { count: result.added }));
       }
       if (result.skipped.length > 0) {
-        const first = result.skipped[0];
-        const rest =
-          result.skipped.length > 1
-            ? `（另有 ${result.skipped.length - 1} 个）`
-            : "";
-        pushToast(
-          "warning",
-          `${result.skipped.length} 个路径未添加：${first}${rest}`,
-        );
+        const summary = t("skippedCount", { count: result.skipped.length });
+        console.warn(...result.skipped);
+        pushToast("warning", currentLocale() === "zh"
+          ? summary + " " + result.skipped[0]
+          : summary);
       }
     } catch (error) {
-      pushToast("error", friendlyError(error));
+      pushToast("error", localizedError(error));
     }
   }
 
@@ -308,12 +322,35 @@
     try {
       await api.openLink(link.id);
     } catch (error) {
-      // Keep the reason visible and offer the fix: edit the target in place.
-      pushToast("error", friendlyError(error), {
-        label: "编辑目标",
+      pushToast("error", localizedError(error, "openFailed"), {
+        label: t("editLink"),
         run: () => editLink(link),
       });
     }
+  }
+
+  async function revealLink(link: LinkItem) {
+    try {
+      await api.revealLink(link.id);
+    } catch (error) {
+      pushToast("error", localizedError(error, "revealFailed"));
+    }
+  }
+
+  async function copyTarget(link: LinkItem) {
+    try {
+      await navigator.clipboard.writeText(link.target);
+      pushToast("success", t("copied"));
+    } catch (error) {
+      console.error(error);
+      pushToast("error", t("copyFailed"));
+    }
+  }
+
+  function handleContextMenu(event: MouseEvent) {
+    const target = event.target;
+    if (target instanceof Element && target.closest("input, textarea, [contenteditable='true']")) return;
+    event.preventDefault();
   }
 
   async function apply(run: () => Promise<AppData>, success?: string) {
@@ -321,7 +358,7 @@
       data = await run();
       if (success) pushToast("success", success);
     } catch (error) {
-      pushToast("error", friendlyError(error));
+      pushToast("error", localizedError(error));
     }
   }
 
@@ -332,28 +369,30 @@
       const result = await api.createLink(input);
       data = result.data;
       selectedId = input.categoryId;
-      pushToast("success", `已添加「${input.name}」`);
+      pushToast("success", t("addedLink"));
     } else if (linkDialog.link) {
       data = await api.updateLink(linkDialog.link.id, input);
       selectedId = input.categoryId;
-      pushToast("success", `已保存「${input.name}」`);
+      pushToast("success", t("savedLink"));
     }
 
     linkDialog = null;
   }
 </script>
 
+<svelte:window oncontextmenu={handleContextMenu} onlanguagechange={refreshSystemLocale} />
+
 {#if loading}
   <div class="splash">
     <div class="spinner" aria-hidden="true"></div>
-    <p class="splash-note">正在载入保存的数据…</p>
+    <p class="splash-note">{t("loading")}</p>
   </div>
 {:else if loadError}
   <div class="splash">
     <div class="splash-badge" aria-hidden="true">!</div>
-    <h1>无法打开 LaunchDock</h1>
+    <h1>{t("loadFailed")}</h1>
     <p class="splash-message">{loadError}</p>
-    <button class="btn primary" onclick={load}>重试</button>
+    <button class="btn primary" onclick={load}>{t("retry")}</button>
   </div>
 {:else if data && selected}
   <div class="shell">
@@ -371,22 +410,30 @@
       onDragCategoryStart={startCategoryDrag}
       onDragEnd={endDrag}
       onPlaceCategory={placeCategoryAt}
-      onDropLink={dropLinkOnCategory}
+      {version}
+      {dropCategory}
+      onSettings={() => (settingsOpen = true)}
     />
     <main class="main">
-      <LinkList
-        category={selected}
-        links={currentLinks}
-        onAdd={addLink}
-        onOpen={openLink}
-        onEdit={editLink}
-        onDelete={deleteLink}
-        onMove={moveLink}
-        {dragging}
-        onDragLinkStart={startLinkDrag}
-        onDragEnd={endDrag}
-        onPlaceLink={placeLinkAt}
-      />
+      {#key selected.id}
+        <LinkList
+          category={selected}
+          links={currentLinks}
+          onAdd={addLink}
+          onOpen={openLink}
+          onReveal={revealLink}
+          onCopy={copyTarget}
+          onEdit={editLink}
+          onDelete={deleteLink}
+          onMove={moveLink}
+          {dragging}
+          onDragLinkStart={startLinkDrag}
+          onDragEnd={endDrag}
+          onPlaceLink={placeLinkAt}
+          onDropLink={dropLinkOnCategory}
+          bind:dropCategory
+        />
+      {/key}
     </main>
   </div>
 {/if}
@@ -408,8 +455,8 @@
         <path d="m7.5 10.5 4.5 4.5 4.5-4.5" />
         <path d="M5 20h14" />
       </svg>
-      <strong>松开以添加条目</strong>
-      <span>添加到「{selected?.name ?? "当前分类"}」</span>
+      <strong>{t("dropLinks")}</strong>
+      {#if selected}<span>{t("dropCategory", { name: selected.name })}</span>{/if}
     </div>
   </div>
 {/if}
@@ -418,7 +465,7 @@
   <LinkDialog
     mode={linkDialog.mode}
     link={linkDialog.link}
-    categories={data.categories}
+    {categories}
     initialCategoryId={linkDialog.categoryId}
     onSubmit={saveLink}
     onCancel={() => (linkDialog = null)}
@@ -445,6 +492,10 @@
     onConfirm={confirmation.action}
     onCancel={() => (confirmation = null)}
   />
+{/if}
+
+{#if settingsOpen}
+  <SettingsDialog onClose={() => (settingsOpen = false)} />
 {/if}
 
 <Toasts {toasts} onDismiss={dismissToast} />

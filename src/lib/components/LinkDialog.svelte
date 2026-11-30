@@ -1,6 +1,8 @@
 <script lang="ts">
+  import { dismissOnBackdrop } from "../backdrop";
   import type { Category, LinkInput, LinkItem, TargetKind } from "../types";
-  import { friendlyError, guessKind, normalizeUrl, suggestName } from "../detect";
+  import { guessKind, normalizeUrl, suggestName } from "../detect";
+  import { localizedError, t } from "../preferences.svelte";
   import { open as openFileDialog } from "@tauri-apps/plugin-dialog";
   import KindIcon from "./KindIcon.svelte";
 
@@ -20,14 +22,8 @@
     onCancel: () => void;
   } = $props();
 
-  const kindOptions: { value: TargetKind; label: string }[] = [
-    { value: "url", label: "网址" },
-    { value: "file", label: "文件" },
-    { value: "directory", label: "文件夹" },
-    { value: "app", label: "应用" },
-  ];
+  const kindOptions: TargetKind[] = ["url", "file", "directory", "app"];
 
-  // The dialog mounts fresh for each open, so props intentionally seed state.
   // svelte-ignore state_referenced_locally
   let name = $state(link?.name ?? "");
   // svelte-ignore state_referenced_locally
@@ -43,6 +39,7 @@
   let busy = $state(false);
   let error = $state<string | null>(null);
 
+  const isWindows = navigator.userAgent.includes("Windows");
   const isMac =
     typeof navigator !== "undefined" && navigator.userAgent.includes("Mac");
 
@@ -62,12 +59,12 @@
     error = null;
     try {
       const selected = await openFileDialog({
-        title: "选择目标",
+        title: t("chooseTarget"),
         directory: kind === "directory" || (kind === "app" && isMac),
         multiple: false,
         filters:
-          kind === "app" && !isMac
-            ? [{ name: "应用程序", extensions: ["exe", "lnk", "bat", "cmd", "com"] }]
+          kind === "app" && isWindows
+            ? [{ name: t("app"), extensions: ["exe", "lnk", "bat", "cmd", "com"] }]
             : undefined,
       });
       if (typeof selected === "string") {
@@ -75,7 +72,7 @@
         if (!name.trim()) name = suggestName(selected, kind);
       }
     } catch (err) {
-      error = friendlyError(err);
+      error = localizedError(err, "invalidTarget");
     }
   }
 
@@ -85,7 +82,7 @@
 
     const trimmedTarget = target.trim();
     if (!trimmedTarget) {
-      error = "请填写目标";
+      error = t("targetRequired");
       return;
     }
 
@@ -105,7 +102,7 @@
       });
       onCancel();
     } catch (err) {
-      error = friendlyError(err);
+      error = localizedError(err, "invalidTarget");
     } finally {
       busy = false;
     }
@@ -114,17 +111,14 @@
 
 <svelte:window
   onkeydown={(event) => {
-    if (event.key === "Escape" && !busy) onCancel();
+    if (event.key === "Escape" && !event.isComposing && !busy) onCancel();
   }}
 />
 
-<!-- svelte-ignore a11y_no_static_element_interactions -->
 <div
   class="overlay"
   role="presentation"
-  onclick={(event) => {
-    if (event.target === event.currentTarget && !busy) onCancel();
-  }}
+  use:dismissOnBackdrop={() => { if (!busy) onCancel(); }}
 >
   <div
     class="dialog"
@@ -135,84 +129,81 @@
     <form onsubmit={submit}>
       <div class="dialog-header">
       <h2 id="link-dialog-title" class="dialog-title">
-        {mode === "create" ? "添加链接" : "编辑链接"}
+        {mode === "create" ? t("addLink") : t("editLink")}
       </h2>
-      <p class="dialog-subtitle">
-        {mode === "create"
-          ? "网址、文件、文件夹或应用都可以，点击条目即可打开。"
-          : "修改目标、名称或所在分类。"}
-      </p>
     </div>
 
     <div class="dialog-body">
-      <div class="kind-picker" role="group" aria-label="目标类型">
-        {#each kindOptions as option (option.value)}
+      <div class="kind-picker" role="group" aria-label={t("targetType")}>
+        {#each kindOptions as option (option)}
           <button
             type="button"
             class="kind-option"
-            class:selected={kind === option.value}
-            aria-pressed={kind === option.value}
+            class:selected={kind === option}
+            aria-pressed={kind === option}
             onclick={() => {
-              kind = option.value;
+              kind = option;
               kindTouched = true;
               suggestIfEmpty();
             }}
           >
-            <KindIcon kind={option.value} size={15} />
-            {option.label}
+            <KindIcon kind={option} size={15} />
+            {t(option)}
           </button>
         {/each}
       </div>
 
       <div class="field">
-        <label for="link-target">目标</label>
+        <label for="link-target">{t("target")}</label>
         <div class="target-row">
           <input
             id="link-target"
             class="input"
             bind:value={target}
-            placeholder={kind === "url" ? "https://example.com" : "选择或粘贴完整路径"}
+            dir="ltr"
+            placeholder={kind === "url" ? "https://example.com" : t("pathPlaceholder")}
             autocomplete="off"
             spellcheck="false"
             oninput={applyGuess}
             onblur={suggestIfEmpty}
           />
           {#if kind !== "url"}
-            <button type="button" class="btn" onclick={browse} disabled={busy}>浏览…</button>
+            <button type="button" class="btn" onclick={browse} disabled={busy}>{t("browse")}</button>
           {/if}
         </div>
       </div>
 
       <div class="field">
-        <label for="link-name">名称</label>
+        <label for="link-name">{t("name")}</label>
         <input
           id="link-name"
           class="input"
           bind:value={name}
-          placeholder="留空则自动使用目标名称"
+          placeholder={t("namePlaceholder")}
           autocomplete="off"
         />
       </div>
 
       {#if kind === "app"}
         <div class="field">
-          <label for="link-args">启动参数 <span class="optional">可选</span></label>
+          <label for="link-args">{t("launchArgs")} <span class="optional">{t("optional")}</span></label>
           <input
             id="link-args"
             class="input"
             bind:value={args}
-            placeholder='例如 --profile work "C:\我的文档"'
+            placeholder='--profile "Work"'
+            dir="ltr"
             autocomplete="off"
             spellcheck="false"
           />
           <p class="field-hint">
-            .exe 直接传递参数；.bat / .cmd 通过命令行执行；.lnk 会跟随其指向的程序判断。
+            {t("argsHint")}
           </p>
         </div>
       {/if}
 
       <div class="field">
-        <label for="link-category">所在分类</label>
+        <label for="link-category">{t("category")}</label>
         <select id="link-category" class="input select" bind:value={categoryId}>
           {#each categories as category (category.id)}
             <option value={category.id}>{category.name}</option>
@@ -226,9 +217,9 @@
     </div>
 
     <div class="dialog-footer">
-      <button type="button" class="btn ghost" onclick={onCancel} disabled={busy}>取消</button>
+      <button type="button" class="btn ghost" onclick={onCancel} disabled={busy}>{t("cancel")}</button>
       <button type="submit" class="btn primary" disabled={busy}>
-        {busy ? "保存中…" : "保存"}
+        {busy ? t("saving") : t("save")}
       </button>
     </div>
     </form>
@@ -243,7 +234,7 @@
 
   .kind-picker {
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 6px;
     padding: 4px;
     border: 1px solid var(--border);
@@ -257,6 +248,7 @@
     justify-content: center;
     gap: 5px;
     padding: 6px 4px;
+    overflow-wrap: anywhere;
     border: 1px solid transparent;
     border-radius: 6px;
     background: transparent;

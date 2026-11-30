@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { t } from "../preferences.svelte";
   import { fly } from "svelte/transition";
   import type { ToastMessage } from "../types";
 
@@ -32,7 +33,7 @@
       {#if toast.action}
         <button class="toast-action" onclick={() => runAction(toast)}>{toast.action.label}</button>
       {/if}
-      <button class="toast-close" aria-label="关闭提示" onclick={() => onDismiss(toast.id)}>×</button>
+      <button class="toast-close" aria-label={t("dismissToast")} onclick={() => onDismiss(toast.id)}>×</button>
     </div>
   {/each}
 </div>
@@ -40,7 +41,7 @@
 <style>
   .toast-stack {
     position: fixed;
-    right: 20px;
+    inset-inline-end: 20px;
     bottom: 20px;
     z-index: 80;
     display: flex;

@@ -1,9 +1,11 @@
 use crate::launcher;
-use crate::model::{AppData, LinkInput};
+use crate::model::{AppData, LinkInput, LinkItem, TargetKind};
 use crate::store::{ImportResult, LoadResult, Store};
 use serde::Serialize;
+use std::path::Path;
 use std::sync::{Mutex, MutexGuard};
 use tauri::{AppHandle, State};
+use tauri_plugin_opener::OpenerExt;
 
 pub struct AppState(pub Mutex<Store>);
 
@@ -118,16 +120,39 @@ pub fn import_paths(
     lock_store(&state)?.import_paths(&category_id, paths)
 }
 
+fn find_link(state: &State<'_, AppState>, id: &str) -> Result<LinkItem, String> {
+    lock_store(state)?
+        .snapshot()
+        .links
+        .into_iter()
+        .find(|link| link.id == id)
+        .ok_or_else(|| "条目不存在".to_string())
+}
+
 #[tauri::command]
 pub fn open_link(app: AppHandle, state: State<'_, AppState>, id: String) -> Result<(), String> {
-    let link = {
-        let store = lock_store(&state)?;
-        store
-            .snapshot()
-            .links
-            .into_iter()
-            .find(|link| link.id == id)
-    };
-    let link = link.ok_or_else(|| "条目不存在".to_string())?;
-    launcher::open_link(&app, &link)
+    launcher::open_link(&app, &find_link(&state, &id)?)
+}
+
+#[tauri::command]
+pub fn reveal_link(app: AppHandle, state: State<'_, AppState>, id: String) -> Result<(), String> {
+    let link = find_link(&state, &id)?;
+    if link.kind == TargetKind::Url {
+        return Err("网址没有所在目录".into());
+    }
+
+    let target = Path::new(&link.target);
+    #[cfg(target_os = "windows")]
+    let resolved = crate::shortcut::resolve(target).ok();
+    #[cfg(target_os = "windows")]
+    let target = resolved.as_ref().map_or(target, |item| item.program.as_path());
+    if target.exists() && app.opener().reveal_item_in_dir(target).is_ok() {
+        return Ok(());
+    }
+
+    let directory = target.parent().filter(|parent| parent.is_dir());
+    let directory = directory.ok_or_else(|| "所在目录不存在".to_string())?;
+    app.opener()
+        .open_path(directory.to_string_lossy(), None::<&str>)
+        .map_err(|err| format!("无法打开所在目录：{err}"))
 }

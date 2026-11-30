@@ -1,6 +1,8 @@
 <script lang="ts">
   import type { Category, DragState, LinkItem } from "../types";
   import { adjustDropIndex } from "../detect";
+  import { t } from "../preferences.svelte";
+  import ActionIcon from "./ActionIcon.svelte";
 
   let {
     categories,
@@ -16,7 +18,9 @@
     onDragCategoryStart,
     onDragEnd,
     onPlaceCategory,
-    onDropLink,
+    version,
+    dropCategory,
+    onSettings,
   }: {
     categories: Category[];
     links: LinkItem[];
@@ -31,7 +35,9 @@
     onDragCategoryStart: (category: Category) => void;
     onDragEnd: () => void;
     onPlaceCategory: (index: number) => void;
-    onDropLink: (categoryId: string) => void;
+    version: string;
+    dropCategory: string | null;
+    onSettings: () => void;
   } = $props();
 
   let overId = $state<string | null>(null);
@@ -70,24 +76,19 @@
   }
 
   function handleDragOver(event: DragEvent, category: Category, index: number) {
-    if (!dragging) return;
+    if (dragging?.type !== "category") return;
     event.preventDefault();
     if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
     overId = category.id;
-    dropSlot = dragging.type === "category" ? slotAt(event, index) : null;
+    dropSlot = slotAt(event, index);
   }
 
-  function handleDrop(event: DragEvent, category: Category, index: number) {
+  function handleDrop(event: DragEvent, index: number) {
     const drag = dragging;
-    if (!drag) return;
+    if (drag?.type !== "category") return;
     event.preventDefault();
-
-    if (drag.type === "link") {
-      onDropLink(category.id);
-    } else {
-      const from = categories.findIndex((item) => item.id === drag.id);
-      onPlaceCategory(adjustDropIndex(from, slotAt(event, index)));
-    }
+    const from = categories.findIndex((item) => item.id === drag.id);
+    onPlaceCategory(adjustDropIndex(from, slotAt(event, index)));
     resetDragUi();
   }
 
@@ -103,27 +104,27 @@
     <div class="brand-mark" aria-hidden="true"><span></span><span></span><span></span></div>
     <div class="brand-text">
       <strong>LaunchDock</strong>
-      <span>分类快速启动</span>
     </div>
   </div>
 
   <div class="section-head">
-    <span>分类</span>
-    <button class="icon-btn" onclick={onAdd} title="新建分类" aria-label="新建分类">
+    <span>{t("categories")}</span>
+    <button class="icon-btn" onclick={onAdd} title={t("newCategory")} aria-label={t("newCategory")}>
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
         <path d="M12 5v14M5 12h14" />
       </svg>
     </button>
   </div>
 
-  <nav class="category-list" aria-label="分类">
+  <nav class="category-list" aria-label={t("categories")}>
     {#each categories as category, index (category.id)}
       <!-- svelte-ignore a11y_no_static_element_interactions -->
       <div
         class="category-row"
         class:active={category.id === selectedId}
         class:dragging={dragging?.type === "category" && dragging.id === category.id}
-        class:drop-link={dragging?.type === "link" && overId === category.id}
+        data-drop-category={category.id}
+        class:drop-link={dropCategory === category.id && selectedId !== category.id}
         class:drop-above={dragging?.type === "category" &&
           overId === category.id &&
           dropSlot === index}
@@ -134,7 +135,7 @@
         ondragstart={(event) => handleDragStart(event, category)}
         ondragend={finishDrag}
         ondragover={(event) => handleDragOver(event, category, index)}
-        ondrop={(event) => handleDrop(event, category, index)}
+        ondrop={(event) => handleDrop(event, index)}
         ondragleave={(event) => handleDragLeave(event, category)}
       >
         <button
@@ -145,22 +146,22 @@
           <span class="category-dot" aria-hidden="true"></span>
           <span class="category-name">{category.name}</span>
           {#if category.id === defaultCategoryId}
-            <span class="default-tag">默认</span>
+            <span class="default-tag">{t("defaultTag")}</span>
           {/if}
           <span class="category-count">{counts[category.id] ?? 0}</span>
         </button>
 
         {#if category.id === selectedId}
           <div class="category-actions">
-            <button class="icon-btn" title="重命名分类" aria-label="重命名分类" onclick={() => onRename(category)}>
+            <button class="icon-btn" title={t("renameCategory")} aria-label={t("renameCategory")} onclick={() => onRename(category)}>
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
                 <path d="m15 5 4 4L8 20H4v-4Z" />
               </svg>
             </button>
             <button
               class="icon-btn"
-              title="上移分类"
-              aria-label="上移分类"
+              title={t("moveUp")}
+              aria-label={t("moveUp")}
               disabled={index === 0}
               onclick={() => onMove(category, -1)}
             >
@@ -170,8 +171,8 @@
             </button>
             <button
               class="icon-btn"
-              title="下移分类"
-              aria-label="下移分类"
+              title={t("moveDown")}
+              aria-label={t("moveDown")}
               disabled={index === categories.length - 1}
               onclick={() => onMove(category, 1)}
             >
@@ -180,7 +181,7 @@
               </svg>
             </button>
             {#if category.id !== defaultCategoryId}
-              <button class="icon-btn danger" title="删除分类" aria-label="删除分类" onclick={() => onDelete(category)}>
+              <button class="icon-btn danger" title={t("deleteCategory")} aria-label={t("deleteCategory")} onclick={() => onDelete(category)}>
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
                   <path d="M4 7h16M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13M10 11v5M14 11v5" />
                 </svg>
@@ -193,8 +194,11 @@
   </nav>
 
   <div class="sidebar-footer">
-    <span class="status-dot" aria-hidden="true"></span>
-    数据保存在本机
+    <button class="btn ghost settings-button" onclick={onSettings} type="button">
+      <ActionIcon name="settings" size={16} />
+      <span>{t("settings")}</span>
+    </button>
+    <span class="version" dir="ltr">{version ? `v${version}` : ""}</span>
   </div>
 </aside>
 
@@ -207,7 +211,7 @@
     height: 100%;
     padding: 18px 12px 14px;
     background: var(--sidebar);
-    border-right: 1px solid var(--border);
+    border-inline-end: 1px solid var(--border);
   }
 
   .brand {
@@ -254,10 +258,6 @@
     letter-spacing: 0.01em;
   }
 
-  .brand-text span {
-    font-size: 11.5px;
-    color: var(--text-muted);
-  }
 
   .section-head {
     display: flex;
@@ -316,7 +316,7 @@
     border: none;
     border-radius: 8px;
     background: transparent;
-    text-align: left;
+    text-align: start;
   }
 
   .category-row.active .category-main {
@@ -361,7 +361,7 @@
 
   .category-count {
     min-width: 18px;
-    text-align: right;
+    text-align: end;
     font-size: 11.5px;
     color: var(--text-faint);
     font-variant-numeric: tabular-nums;
@@ -377,16 +377,23 @@
   .sidebar-footer {
     display: flex;
     align-items: center;
-    gap: 7px;
+    justify-content: space-between;
+    gap: 6px;
     padding: 12px 12px 4px;
     font-size: 11.5px;
     color: var(--text-faint);
   }
 
-  .status-dot {
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: var(--success);
+  .settings-button {
+    padding-inline: 6px;
+    min-width: 0;
+  }
+  .settings-button span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .version {
+    color: var(--text-muted);
+    font-variant-numeric: tabular-nums;
   }
 </style>

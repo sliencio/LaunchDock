@@ -19,6 +19,16 @@ pub enum TargetKind {
 pub struct Category {
     pub id: String,
     pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub starter: Option<StarterCategory>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum StarterCategory {
+    StarterCommon,
+    StarterWork,
+    StarterTools,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -66,14 +76,17 @@ impl AppData {
                 Category {
                     id: default_id.clone(),
                     name: "常用".into(),
+                    starter: Some(StarterCategory::StarterCommon),
                 },
                 Category {
                     id: new_id(),
                     name: "工作".into(),
+                    starter: Some(StarterCategory::StarterWork),
                 },
                 Category {
                     id: new_id(),
                     name: "工具".into(),
+                    starter: Some(StarterCategory::StarterTools),
                 },
             ],
             links: Vec::new(),
@@ -88,6 +101,7 @@ impl AppData {
             self.categories.push(Category {
                 id: id.clone(),
                 name: "常用".into(),
+                starter: Some(StarterCategory::StarterCommon),
             });
             self.default_category_id = id;
         }

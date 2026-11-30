@@ -34,7 +34,8 @@ pub fn run() {
             commands::place_link,
             commands::place_category,
             commands::import_paths,
-            commands::open_link
+            commands::open_link,
+            commands::reveal_link
         ])
         .run(tauri::generate_context!())
         .expect("error while running LaunchDock");

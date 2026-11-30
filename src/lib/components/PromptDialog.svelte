@@ -1,11 +1,12 @@
 <script lang="ts">
-  import { friendlyError } from "../detect";
+  import { dismissOnBackdrop } from "../backdrop";
+  import { localizedError, t } from "../preferences.svelte";
 
   let {
     title,
     label,
     value,
-    submitLabel = "确定",
+    submitLabel,
     onSubmit,
     onCancel,
   }: {
@@ -32,7 +33,7 @@
     event.preventDefault();
     if (busy) return;
     if (!text.trim()) {
-      error = "请填写名称";
+      error = t("nameRequired");
       return;
     }
     busy = true;
@@ -41,7 +42,7 @@
       await onSubmit(text);
       onCancel();
     } catch (err) {
-      error = friendlyError(err);
+      error = localizedError(err);
     } finally {
       busy = false;
     }
@@ -50,17 +51,14 @@
 
 <svelte:window
   onkeydown={(event) => {
-    if (event.key === "Escape" && !busy) onCancel();
+    if (event.key === "Escape" && !event.isComposing && !busy) onCancel();
   }}
 />
 
-<!-- svelte-ignore a11y_no_static_element_interactions -->
 <div
   class="overlay"
   role="presentation"
-  onclick={(event) => {
-    if (event.target === event.currentTarget && !busy) onCancel();
-  }}
+  use:dismissOnBackdrop={() => { if (!busy) onCancel(); }}
 >
   <div
     class="dialog narrow"
@@ -91,8 +89,8 @@
     </div>
 
     <div class="dialog-footer">
-      <button type="button" class="btn ghost" onclick={onCancel} disabled={busy}>取消</button>
-      <button type="submit" class="btn primary" disabled={busy}>{busy ? "保存中…" : submitLabel}</button>
+      <button type="button" class="btn ghost" onclick={onCancel} disabled={busy}>{t("cancel")}</button>
+      <button type="submit" class="btn primary" disabled={busy}>{busy ? t("saving") : submitLabel ?? t("confirm")}</button>
     </div>
     </form>
   </div>

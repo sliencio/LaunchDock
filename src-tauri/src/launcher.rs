@@ -22,8 +22,32 @@ pub fn open_link(app: &AppHandle, link: &LinkItem) -> Result<(), String> {
     let args = validate_args(link.kind, &link.target, &link.args)
         .map_err(|reason| format!("无法打开「{}」：{reason}", link.name))?;
 
-    if link.kind == TargetKind::App && !args.is_empty() {
-        return launch_with_args(link, &args);
+    if link.kind == TargetKind::App {
+        if !args.is_empty() {
+            return launch_with_args(link, &args);
+        }
+
+        #[cfg(target_os = "linux")]
+        {
+            if Path::new(&link.target).extension().and_then(|ext| ext.to_str()) == Some("desktop") {
+                let status = Command::new("gio")
+                    .arg("launch")
+                    .arg(&link.target)
+                    .status()
+                    .map_err(|err| format!("启动「{}」失败：{err}", link.name))?;
+                return if status.success() {
+                    Ok(())
+                } else {
+                    Err(format!("启动「{}」失败：{status}", link.name))
+                };
+            }
+            return launch_with_args(link, "");
+        }
+
+        #[cfg(target_os = "macos")]
+        if Path::new(&link.target).is_file() {
+            return launch_with_args(link, "");
+        }
     }
 
     let result = match link.kind {

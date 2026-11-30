@@ -36,3 +36,5 @@ export const importPaths = (categoryId: string, paths: string[]) =>
   invoke<ImportResult>("import_paths", { categoryId, paths });
 
 export const openLink = (id: string) => invoke<void>("open_link", { id });
+
+export const revealLink = (id: string) => invoke<void>("reveal_link", { id });

@@ -130,6 +130,7 @@ impl Store {
             data.categories.push(Category {
                 id: id.clone(),
                 name,
+                starter: None,
             });
             Ok(())
         })?;
@@ -154,6 +155,7 @@ impl Store {
                 .find(|c| c.id == id)
                 .ok_or_else(|| "分类不存在".to_string())?;
             category.name = name;
+            category.starter = None;
             Ok(())
         })
     }
@@ -1120,6 +1122,7 @@ mod tests {
 
         let mut good = AppData::initial();
         good.categories.push(Category {
+            starter: None,
             id: new_id(),
             name: "来自备份".into(),
         });

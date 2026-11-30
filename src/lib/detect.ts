@@ -5,13 +5,6 @@ const DOMAIN = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+
 const WINDOWS_DRIVE = /^[a-zA-Z]:[\\/]/;
 const APP_EXTENSION = /\.(exe|lnk|bat|cmd|com|desktop|app)$/i;
 
-export const kindLabels: Record<TargetKind, string> = {
-  url: "网址",
-  file: "文件",
-  directory: "文件夹",
-  app: "应用",
-};
-
 /** Adds https:// to bare domains so the backend always receives a full URL. */
 export function normalizeUrl(value: string): string {
   const trimmed = value.trim();

@@ -1,10 +1,11 @@
 <script lang="ts">
-  import { friendlyError } from "../detect";
+  import { dismissOnBackdrop } from "../backdrop";
+  import { localizedError, t } from "../preferences.svelte";
 
   let {
     title,
     message,
-    confirmLabel = "确定",
+    confirmLabel,
     danger = false,
     onConfirm,
     onCancel,
@@ -28,7 +29,7 @@
       await onConfirm();
       onCancel();
     } catch (err) {
-      error = friendlyError(err);
+      error = localizedError(err);
     } finally {
       busy = false;
     }
@@ -37,17 +38,14 @@
 
 <svelte:window
   onkeydown={(event) => {
-    if (event.key === "Escape" && !busy) onCancel();
+    if (event.key === "Escape" && !event.isComposing && !busy) onCancel();
   }}
 />
 
-<!-- svelte-ignore a11y_no_static_element_interactions -->
 <div
   class="overlay"
   role="presentation"
-  onclick={(event) => {
-    if (event.target === event.currentTarget && !busy) onCancel();
-  }}
+  use:dismissOnBackdrop={() => { if (!busy) onCancel(); }}
 >
   <div
     class="dialog narrow"
@@ -68,9 +66,9 @@
     </div>
 
     <div class="dialog-footer">
-      <button class="btn ghost" onclick={onCancel} disabled={busy}>取消</button>
+      <button class="btn ghost" onclick={onCancel} disabled={busy}>{t("cancel")}</button>
       <button class="btn" class:danger onclick={confirm} disabled={busy}>
-        {busy ? "处理中…" : confirmLabel}
+        {busy ? t("working") : confirmLabel ?? t("confirm")}
       </button>
     </div>
   </div>
