@@ -147,7 +147,16 @@ jobs:
           TARGET: ${{ matrix.target }}
           APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
         run: |
-          app="src-tauri/target/$TARGET/release/bundle/macos/LaunchDock.app"
+          shopt -s nullglob
+          images=(src-tauri/target/"$TARGET"/release/bundle/dmg/*.dmg)
+          if (( ${#images[@]} != 1 )); then
+            echo '预期恰好找到一个 macOS 安装包。' >&2
+            exit 1
+          fi
+          mountpoint=$(mktemp -d)
+          hdiutil attach "${images[0]}" -nobrowse -readonly -mountpoint "$mountpoint"
+          trap 'hdiutil detach "$mountpoint"; rmdir "$mountpoint"' EXIT
+          app="$mountpoint/LaunchDock.app"
           codesign --verify --deep --strict --verbose=2 "$app"
           case "$TARGET" in
             aarch64-apple-darwin) arch=arm64 ;;
