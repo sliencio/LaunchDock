@@ -319,7 +319,7 @@
       <p>{links.length === 0 ? t("noItems") : t("itemCount", { count: links.length })}</p>
     </div>
     <div class="toolbar-actions">
-    <button class="btn ghost" disabled={links.length === 0 && !selecting} onclick={() => { selecting = !selecting; chosen = []; closeMenu(); }}>
+    <button class="btn select-mode" aria-pressed={selecting} disabled={links.length === 0 && !selecting} onclick={() => { selecting = !selecting; chosen = []; closeMenu(); }}>
       {selecting ? t("done") : t("selectItems")}
     </button>
     <button class="btn primary" onclick={onAdd}>
@@ -460,10 +460,32 @@
   .heading {
     min-width: 0;
   }
-  .toolbar-actions, .batch-toolbar { display: flex; align-items: center; gap: 8px; }
-  .batch-toolbar { flex-wrap: wrap; padding: 10px 28px; border-bottom: 1px solid var(--border); color: var(--text-muted); font-size: 13px; }
-  .batch-toolbar select { max-width: 220px; min-width: 0; }
-  .select-all { display: flex; align-items: center; gap: 5px; }
+  .toolbar-actions, .batch-toolbar { display: flex; align-items: center; gap: 10px; }
+  .select-mode { min-height: 38px; }
+  .select-mode[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+  .batch-toolbar {
+    flex-wrap: wrap;
+    gap: 12px;
+    padding: 14px 28px;
+    border-bottom: 1px solid var(--border);
+    background: var(--panel);
+    color: var(--text);
+    font-size: 14px;
+  }
+  .batch-toolbar select {
+    min-width: 170px;
+    max-width: 220px;
+    min-height: 40px;
+    padding: 8px 34px 8px 12px;
+    border: 1px solid var(--border-strong);
+    border-radius: 8px;
+    background-color: var(--bg);
+    color: var(--text);
+    font: inherit;
+  }
+  .batch-toolbar .btn { min-height: 40px; font-size: inherit; }
+  .select-all { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; cursor: pointer; font-weight: 500; }
+  .select-all input, .row-checkbox { width: 18px; height: 18px; accent-color: var(--accent); cursor: pointer; }
   .row-checkbox { flex: 0 0 auto; margin: 0 5px; }
   .heading h2 {
     margin: 0;
