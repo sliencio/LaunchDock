@@ -1,12 +1,14 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { dismissOnBackdrop } from "../backdrop";
-  import { locales, preferences, savePreferences, t } from "../preferences.svelte";
+  import { locales, type Locale } from "../messages";
+  import { languageLabel, preferences, savePreferences, t } from "../preferences.svelte";
   import type { LocaleChoice, Theme } from "../preferences.svelte";
 
   let { onClose }: { onClose: () => void } = $props();
   let themeSelect: HTMLSelectElement;
   let error = $state(false);
+  const languages = Object.keys(locales) as Locale[];
   const themes: Theme[] = ["light", "dark", "auto"];
 
   onMount(() => themeSelect.focus());
@@ -48,8 +50,8 @@
         <label for="settings-language">{t("language")}</label>
         <select class="input select" id="settings-language" value={preferences.language} onchange={(event) => update(preferences.theme, event.currentTarget.value as LocaleChoice)}>
           <option value="system">{t("systemLanguage")}</option>
-          {#each Object.entries(locales) as [code, label] (code)}
-            <option value={code} lang={code} dir={code === "ar" || code === "ur" ? "rtl" : "ltr"}>{label}</option>
+          {#each languages as code (code)}
+            <option value={code}>{languageLabel(code)}</option>
           {/each}
         </select>
       </div>

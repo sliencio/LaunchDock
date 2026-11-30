@@ -271,11 +271,11 @@
     dragging = null;
   }
 
-  function placeLinkAt(categoryId: string, index: number) {
+  async function placeLinkAt(categoryId: string, index: number) {
     const drag = dragging;
     if (!drag || drag.type !== "link") return;
     dragging = null;
-    void apply(() => api.placeLink(drag.id, categoryId, index));
+    await apply(() => api.placeLink(drag.id, categoryId, index));
   }
 
   function dropLinkOnCategory(categoryId: string) {
@@ -309,7 +309,7 @@
       if (result.skipped.length > 0) {
         const summary = t("skippedCount", { count: result.skipped.length });
         console.warn(...result.skipped);
-        pushToast("warning", currentLocale() === "zh"
+        pushToast("warning", currentLocale() === "zh-CN"
           ? summary + " " + result.skipped[0]
           : summary);
       }

@@ -1,7 +1,6 @@
 <script lang="ts">
   import { onDestroy, tick } from "svelte";
   import type { Category, DragState, LinkItem } from "../types";
-  import { adjustDropIndex } from "../detect";
   import { t } from "../preferences.svelte";
   import ActionIcon from "./ActionIcon.svelte";
   import KindIcon from "./KindIcon.svelte";
@@ -23,85 +22,185 @@
     dragging: DragState | null;
     onDragLinkStart: (link: LinkItem) => void;
     onDragEnd: () => void;
-    onPlaceLink: (categoryId: string, index: number) => void;
+    onPlaceLink: (categoryId: string, index: number) => Promise<void>;
     onDropLink: (categoryId: string) => void;
     dropCategory: string | null;
   } = $props();
 
+  type Gesture = {
+    id: number;
+    x: number;
+    y: number;
+    row: HTMLLIElement;
+    handle: HTMLElement;
+    link: LinkItem;
+    from: number;
+  };
+
+  type DragPreview = {
+    link: LinkItem;
+    from: number;
+    to: number | null;
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+    step: number;
+    offsetX: number;
+    offsetY: number;
+  };
+
   let area: HTMLDivElement;
-  let pointer: { id: number; x: number; y: number; link: LinkItem } | null = null;
-  let dropIndex = $state<number | null>(null);
+  let list = $state<HTMLUListElement>();
+  let ghost = $state<HTMLDivElement>();
+  let pointer: Gesture | null = null;
+  let preview = $state<DragPreview | null>(null);
+  const showReordering = $derived(preview !== null && links[preview.from]?.id === preview.link.id);
+  let blockedClick: string | null = null;
   let scrollFrame = 0;
+  let dropAnimation: Animation | undefined;
+  let disposed = false;
   let menu = $state<{ link: LinkItem; x: number; y: number } | null>(null);
   let menuNode = $state<HTMLDivElement>();
   let menuAnchor: HTMLButtonElement | null = null;
 
-  function startDrag(event: PointerEvent, link: LinkItem) {
-    if (event.button !== 0 || !event.isPrimary) return;
-    pointer = { id: event.pointerId, x: event.clientX, y: event.clientY, link };
-    (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+  function startDrag(event: PointerEvent, link: LinkItem, from: number) {
+    if (event.button !== 0 || !event.isPrimary || pointer || preview || dragging) return;
+    const handle = event.currentTarget as HTMLElement;
+    if (event.pointerType === "touch" && !handle.classList.contains("drag-handle")) return;
+    const row = handle.closest<HTMLLIElement>(".link-row");
+    if (!row || !list) return;
+    blockedClick = null;
+    pointer = { id: event.pointerId, x: event.clientX, y: event.clientY, row, handle, link, from };
+  }
+
+  function openFromRow(event: MouseEvent, link: LinkItem) {
+    if (event.detail > 0 && blockedClick === link.id) return;
+    onOpen(link);
   }
 
   function updateDropTarget(x: number, y: number) {
+    if (!preview || !list) return;
     const hit = document.elementFromPoint(x, y);
+    const overList = hit !== null && area.contains(hit);
     dropCategory = hit?.closest<HTMLElement>("[data-drop-category]")?.dataset.dropCategory ?? null;
-    const row = hit?.closest<HTMLElement>("[data-link-index]");
-    if (row && area.contains(row)) {
-      const bounds = row.getBoundingClientRect();
-      dropIndex = Number(row.dataset.linkIndex) + Number(y >= bounds.top + bounds.height / 2);
-    } else {
-      dropIndex = hit && area.contains(hit) ? links.length : null;
+    preview.x = overList ? list.getBoundingClientRect().left : x - preview.offsetX;
+    preview.y = y - preview.offsetY;
+
+    if (!overList) {
+      preview.to = null;
+      return;
     }
+
+    // 用未位移的行中点计算插入位置，防止让位动画使落点来回跳动。
+    const center = preview.y + preview.height / 2 - list.getBoundingClientRect().top;
+    let destination = 0;
+    for (const [index, row] of Array.from(list.children).entries()) {
+      if (index === preview.from) continue;
+      const original = row as HTMLElement;
+      if (center < original.offsetTop + original.offsetHeight / 2) break;
+      destination++;
+    }
+    preview.to = destination;
+  }
+
+  function rowShift(index: number): number {
+    const drag = preview;
+    if (!drag || drag.to === null || !showReordering || !list) return 0;
+    if (index > drag.from && index <= drag.to) return -drag.step;
+    if (index < drag.from && index >= drag.to) return drag.step;
+    if (index !== drag.from) return 0;
+
+    const original = list.children[drag.from] as HTMLElement;
+    const neighbor = list.children[drag.to] as HTMLElement;
+    const offset = drag.to > drag.from ? neighbor.offsetHeight - original.offsetHeight : 0;
+    return neighbor.offsetTop - original.offsetTop + offset;
   }
 
   function autoScroll(x: number, y: number) {
     const bounds = area.getBoundingClientRect();
     if (x < bounds.left || x > bounds.right || y < bounds.top || y > bounds.bottom) return;
-    const edge = 32;
-    const direction = y < bounds.top + edge ? -1 : y > bounds.bottom - edge ? 1 : 0;
-    if (!direction) return;
+    const edge = 48;
+    const proximity = y < bounds.top + edge
+      ? y - bounds.top - edge
+      : Math.max(0, y - (bounds.bottom - edge));
+    if (proximity === 0) return;
     const previous = area.scrollTop;
-    area.scrollTop += direction * 9;
+    area.scrollTop += Math.sign(proximity) * Math.ceil(Math.abs(proximity) / 4);
     if (area.scrollTop === previous) return;
     updateDropTarget(x, y);
     scrollFrame = requestAnimationFrame(() => autoScroll(x, y));
   }
 
   function moveDrag(event: PointerEvent) {
-    if (pointer?.id !== event.pointerId) return;
-    if (!dragging) {
-      if (Math.hypot(event.clientX - pointer.x, event.clientY - pointer.y) < 5) return;
+    const gesture = pointer;
+    if (!gesture || gesture.id !== event.pointerId || !list) return;
+    if (!preview) {
+      if (Math.hypot(event.clientX - gesture.x, event.clientY - gesture.y) < 5) return;
+      const bounds = gesture.row.getBoundingClientRect();
+      const gap = Number.parseFloat(getComputedStyle(list).rowGap) || 0;
+      preview = {
+        link: gesture.link, from: gesture.from, to: gesture.from,
+        x: bounds.left, y: bounds.top, width: bounds.width, height: bounds.height,
+        offsetX: gesture.x - bounds.left, offsetY: gesture.y - bounds.top,
+        step: bounds.height + gap,
+      };
+      gesture.handle.setPointerCapture(gesture.id);
+      blockedClick = gesture.link.id;
       closeMenu();
-      onDragLinkStart(pointer.link);
+      onDragLinkStart(gesture.link);
     }
     updateDropTarget(event.clientX, event.clientY);
     cancelAnimationFrame(scrollFrame);
     scrollFrame = requestAnimationFrame(() => autoScroll(event.clientX, event.clientY));
   }
 
-  function finishDrag(event?: PointerEvent) {
-    if (!pointer || (event && pointer.id !== event.pointerId)) return;
-    const { link } = pointer;
+  async function finishDrag(event?: PointerEvent) {
+    const gesture = pointer;
+    if (!gesture || (event && gesture.id !== event.pointerId)) return;
     pointer = null;
     cancelAnimationFrame(scrollFrame);
-    if (event?.type === "pointerup" && dragging?.type === "link") {
-      updateDropTarget(event.clientX, event.clientY);
-      const from = links.findIndex((item) => item.id === link.id);
-      if (dropCategory && dropCategory !== category.id) {
-        onDropLink(dropCategory);
-      } else if (dropIndex !== null && from >= 0) {
-        const target = adjustDropIndex(from, dropIndex);
-        if (target !== from) onPlaceLink(category.id, target);
-      }
+    if (!preview) return;
+
+    const released = event?.type === "pointerup";
+    if (released) updateDropTarget(event.clientX, event.clientY);
+    const categoryTarget = released ? dropCategory : null;
+    if (categoryTarget && categoryTarget !== category.id) {
+      dropCategory = null;
+      preview = null;
+      onDropLink(categoryTarget);
+      return;
     }
-    dropIndex = null;
+
+    const target = (released ? preview.to : null) ?? gesture.from;
+    preview.to = target;
     dropCategory = null;
-    onDragEnd();
+
+    const row = list?.children[target] as HTMLElement | undefined;
+    if (list && row && ghost && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      const bounds = list.getBoundingClientRect();
+      const offset = target > gesture.from ? row.offsetHeight - preview.height : 0;
+      const x = bounds.left - preview.x;
+      const y = bounds.top + row.offsetTop + offset - preview.y;
+      dropAnimation = ghost.animate(
+        [{ transform: "translate3d(0, 0, 0) scale(1.015)" },
+          { transform: `translate3d(${x}px, ${y}px, 0) scale(1)` }],
+        { duration: 140, easing: "cubic-bezier(0.2, 0.7, 0.3, 1)", fill: "forwards" },
+      );
+      await dropAnimation.finished.catch(() => {});
+    }
+    if (disposed) return;
+
+    if (target !== gesture.from) await onPlaceLink(category.id, target);
+    else onDragEnd();
+    if (disposed) return;
+    dropAnimation = undefined;
+    preview = null;
   }
 
   async function showMenu(event: MouseEvent, link: LinkItem) {
     event.preventDefault();
-    if (dragging) return;
+    if (dragging || preview) return;
     const row = (event.currentTarget as HTMLElement).closest(".link-row");
     menuAnchor = row?.querySelector<HTMLButtonElement>(".more-action") ?? null;
     const anchor = menuAnchor?.getBoundingClientRect();
@@ -162,11 +261,11 @@
   }
 
   onDestroy(() => {
+    disposed = true;
     cancelAnimationFrame(scrollFrame);
-    if (pointer) {
-      dropCategory = null;
-      onDragEnd();
-    }
+    dropAnimation?.cancel();
+    if (preview) dropCategory = null;
+    if (preview && dragging?.type === "link") onDragEnd();
   });
 
   const actionLabel = (link: LinkItem) => t(link.kind === "app" ? "run" : "open");
@@ -180,7 +279,7 @@
   onpointerup={finishDrag}
   onpointercancel={finishDrag}
   onkeydown={handleKey}
-  onresize={() => closeMenu()}
+  onresize={() => { closeMenu(); finishDrag(); }}
   onblur={() => { closeMenu(); finishDrag(); }}
 />
 
@@ -206,13 +305,13 @@
         <button class="btn primary" onclick={onAdd}>{t("firstLink")}</button>
       </div>
     {:else}
-      <ul class="link-list" class:drop-at-end={dropIndex === links.length}>
+      <ul class="link-list" class:reordering={showReordering} bind:this={list}>
         {#each links as link, index (link.id)}
           <li
             class="link-row"
             data-link-index={index}
-            class:dragging={dragging?.type === "link" && dragging.id === link.id}
-            class:drop-above={dropIndex === index}
+            class:dragging={preview?.link.id === link.id}
+            style:--row-shift={rowShift(index) + "px"}
             oncontextmenu={(event) => showMenu(event, link)}
           >
             <button
@@ -220,17 +319,19 @@
               class="icon-btn drag-handle"
               title={t("dragReorder")}
               aria-label={t("dragReorder")}
-              onpointerdown={(event) => startDrag(event, link)}
+              onpointerdown={(event) => startDrag(event, link, index)}
               onclick={(event) => { if (event.detail === 0) void showMenu(event, link); }}
             >
               <ActionIcon name="grip" size={15} />
             </button>
-            <button type="button" class="link-main" onclick={() => onOpen(link)} title={actionLabel(link)}>
-              <span class="kind-icon" data-kind={link.kind}><KindIcon kind={link.kind} /></span>
-              <span class="link-text">
-                <bdi class="link-name">{link.name}</bdi>
-                <bdi class="link-target" dir="ltr" title={link.target}>{link.target}{#if link.args}<span class="link-args"> {link.args}</span>{/if}</bdi>
-              </span>
+            <button
+              type="button"
+              class="link-main"
+              onclick={(event) => openFromRow(event, link)}
+              onpointerdown={(event) => startDrag(event, link, index)}
+              title={actionLabel(link)}
+            >
+              {@render linkDetails(link)}
             </button>
             <button class="icon-btn primary-action" type="button" title={actionLabel(link)} aria-label={actionLabel(link)} onclick={() => onOpen(link)}>
               <ActionIcon name={actionIcon(link)} />
@@ -244,6 +345,33 @@
     {/if}
   </div>
 </section>
+
+{#snippet linkDetails(link: LinkItem)}
+  <span class="kind-icon" data-kind={link.kind}><KindIcon kind={link.kind} /></span>
+  <span class="link-text">
+    <bdi class="link-name">{link.name}</bdi>
+    <bdi class="link-target" dir="ltr" title={link.target}>
+      {link.target}{#if link.args}<span class="link-args"> {link.args}</span>{/if}
+    </bdi>
+  </span>
+{/snippet}
+
+{#if preview}
+  <div
+    class="link-row drag-preview"
+    style:left={preview.x + "px"}
+    style:top={preview.y + "px"}
+    style:width={preview.width + "px"}
+    style:height={preview.height + "px"}
+    bind:this={ghost}
+    aria-hidden="true"
+  >
+    <span class="icon-btn drag-handle"><ActionIcon name="grip" size={15} /></span>
+    <span class="link-main">{@render linkDetails(preview.link)}</span>
+    <span class="icon-btn primary-action"><ActionIcon name={actionIcon(preview.link)} /></span>
+    <span class="icon-btn more-action"><ActionIcon name="more" /></span>
+  </div>
+{/if}
 
 {#if menu && menuIndex >= 0}
   <div class="context-menu" role="menu" aria-label={t("moreActions")} style:left={`${menu.x}px`} style:top={`${menu.y}px`} bind:this={menuNode}>
@@ -295,6 +423,7 @@
     padding: 16px 28px 28px;
   }
   .link-list {
+    position: relative;
     display: flex;
     flex-direction: column;
     gap: 6px;
@@ -315,16 +444,38 @@
     border-color: var(--border-strong);
     box-shadow: var(--shadow-sm);
   }
+  li.link-row {
+    transform: translateY(var(--row-shift, 0px));
+  }
+
+  .reordering > .link-row {
+    transition: transform 145ms cubic-bezier(0.2, 0.7, 0.3, 1);
+  }
+
   .link-row.dragging {
-    opacity: 0.5;
+    border: 1px dashed var(--border-strong);
+    background: var(--surface-hover);
+    box-shadow: none;
   }
-  .link-row.drop-above {
-    box-shadow: 0 -3px 0 var(--accent);
+
+  .link-row.dragging > * {
+    opacity: 0;
   }
-  .link-list.drop-at-end {
-    box-shadow: 0 3px 0 var(--accent);
-    border-radius: 10px;
+
+  .drag-preview {
+    position: fixed;
+    z-index: 25;
+    pointer-events: none;
+    border-color: var(--accent);
+    box-shadow: var(--shadow);
+    transform: scale(1.015);
   }
+
+  @media (prefers-reduced-motion: reduce) {
+    .reordering > .link-row { transition: none; }
+    .drag-preview { transform: none; }
+  }
+
   .link-main {
     display: flex;
     align-items: center;
@@ -336,6 +487,7 @@
     border-radius: 7px;
     background: transparent;
     text-align: start;
+    touch-action: pan-y;
   }
   .link-text {
     display: flex;
