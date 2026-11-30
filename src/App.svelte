@@ -11,6 +11,7 @@
     ToastMessage,
   } from "./lib/types";
   import * as api from "./lib/api";
+  import { rememberCategory, restoreCategory } from "./lib/selected-category";
   import { localizedError, applyPreferences, currentLocale, observeSystemTheme, refreshSystemLocale, t } from "./lib/preferences.svelte";
   import CategorySidebar from "./lib/components/CategorySidebar.svelte";
   import LinkList from "./lib/components/LinkList.svelte";
@@ -103,8 +104,8 @@
 
     try {
       const result = await api.loadData();
+      selectedId = restoreCategory(result.data);
       data = result.data;
-      selectedId = result.data.defaultCategoryId;
       if (result.warning) pushToast("warning", localizedError(result.warning, "recovered"));
     } catch (error) {
       loadError = localizedError(error);
@@ -160,6 +161,7 @@
         ? data!.defaultCategoryId
         : list[0].id;
     }
+    rememberCategory(selectedId);
   });
 
   function checkCategoryName(value: string, exceptId?: string) {
