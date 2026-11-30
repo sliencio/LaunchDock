@@ -1,0 +1,119 @@
+# LaunchDock
+
+面向 Windows、macOS 和 Linux 的分类快速启动器：把常用网址、文件、文件夹和应用放进分类，点击条目即可用系统默认方式打开。数据保存在本机，重启后保留。
+
+界面使用 Svelte 5 + TypeScript + Vite，桌面外壳与本地能力使用 Tauri 2 + Rust。
+
+## 功能
+
+- **分类浏览**：首次启动带「常用 / 工作 / 工具」三个分类，其中「常用」是默认分类，不可删除。
+- **分类管理**：新建、重命名、上下排序、删除；删除有内容的分类前会说明条目去向，确认后条目移入默认分类。分类也可以直接拖动排序。
+- **链接管理**：添加、改名、修改目标、跨分类移动、上下排序、删除。网址可直接粘贴，本地目标可通过系统选择器挑选。条目可以拖动排序，拖到左侧分类即可移动分类。
+- **拖入添加**：从资源管理器/Finder 把文件、文件夹或应用直接拖进窗口，会按当前类型识别并加入当前分类；无效路径会在提示中说明原因。
+- **启动参数**：应用类型支持自定义参数，例如给 `.exe` 传命令行开关，给 `.bat/.cmd`（Windows）或可执行脚本（macOS/Linux）传参数。Windows 快捷方式（`.lnk`）会解析到其指向的程序，目标支持参数时同样可用。参数支持引号，例如 `--profile "work file"`。
+- **点击打开**：HTTP/HTTPS 交给默认浏览器，文件/文件夹交给系统关联程序，应用通过系统入口启动（Windows 验证 .exe/.lnk，macOS 验证 .app，Linux 验证可执行文件/.desktop）。
+- **失效提示**：目标被移动或打开失败时显示原因，并在提示中提供「编辑目标」入口，其他条目不受影响。
+- **本地保存**：应用数据目录中的版本化 JSON（`launchdock.json`），每次修改后写入；写入失败时保留上一次有效数据并提示。
+
+## 开发
+
+需要 Node.js 18+、Rust 1.85+，以及对应平台的 Tauri 依赖（Windows 为 WebView2，Linux 需 WebKitGTK 等，见 [Tauri 前置条件](https://v2.tauri.app/start/prerequisites/)）。
+
+```bash
+npm install
+npm run tauri dev     # 启动桌面应用
+npm run dev           # 只启动浏览器界面（没有本地能力）
+```
+
+## 检查与测试
+
+```bash
+npm test              # 前端工具函数的单元测试（Vitest）
+npm run check         # Svelte + TypeScript 类型检查
+npm run build         # 前端生产构建
+cd src-tauri && cargo test   # Rust 数据、校验与持久化测试
+```
+
+## 打包
+
+```bash
+npm run tauri build                    # 生成当前平台的全部安装包
+npm run tauri build -- --bundles nsis  # 仅 Windows NSIS 安装程序
+```
+
+产物位于 `src-tauri/target/release/bundle/`：
+
+- Windows：`nsis/*.exe`（也支持 MSI）
+- macOS：`macos/*.app`、`dmg/*.dmg`
+- Linux：`deb/*.deb`、`appimage/*.AppImage`
+
+各平台的安装、启动、添加、分类、打开与重启恢复仍需在对应系统上实际验收。
+
+## 数据位置
+
+数据文件名为 `launchdock.json`，位于 Tauri 的应用数据目录：
+
+| 平台 | 路径 |
+| --- | --- |
+| Windows | `%APPDATA%\com.launchdock.desktop\launchdock.json` |
+| macOS | `~/Library/Application Support/com.launchdock.desktop/launchdock.json` |
+| Linux | `~/.local/share/com.launchdock.desktop/launchdock.json`（或 `$XDG_DATA_HOME`） |
+
+保存时先写临时文件，再把上一份文件留作 `launchdock.json.bak`；读取失败时会尝试备份，并把损坏文件保留为 `launchdock.json.corrupt`，必要时重置为默认分类并在界面提示。
+
+数据格式版本为 `2`（版本 1 的文件会在读取时自动补齐空的 `args` 字段）：
+
+```json
+{
+  "version": 2,
+  "categories": [{ "id": "…", "name": "常用" }],
+  "links": [
+    {
+      "id": "…",
+      "name": "示例",
+      "target": "https://example.com",
+      "kind": "url",
+      "categoryId": "…",
+      "args": ""
+    }
+  ],
+  "defaultCategoryId": "…"
+}
+```
+
+`kind` 取值为 `url`、`file`、`directory`、`app`。`args` 只对 `app` 生效。
+
+### 自定义启动参数
+
+| 平台 | 支持情况 |
+| --- | --- |
+| Windows | `.exe` / `.com` 直接以参数启动；`.bat` / `.cmd` 通过 `cmd /C call` 执行；`.lnk` 解析到其目标程序后按上述规则启动，并保留快捷方式自带的参数和工作目录 |
+| macOS | `.app` 通过 `open --args` 传递；可执行脚本直接启动 |
+| Linux | 可执行文件和带可执行权限的脚本直接启动；`.desktop` 不支持参数 |
+
+参数按 shell 规则拆分，支持单双引号，例如 `--profile "work file"`。保存时会检查引号是否成对；只有「应用」类型允许填写参数。
+
+快捷方式按其目标程序启动，因此不会继承 `.lnk` 中「以管理员身份运行」的设置；目标不是 `.exe/.com/.bat/.cmd`（例如文档）、快捷方式损坏或目标不存在时，会给出原因并拒绝保存参数。
+
+## 项目结构
+
+```
+src/                     Svelte 界面
+  App.svelte             状态、命令调用、对话框编排
+  lib/api.ts             Tauri 命令封装
+  lib/detect.ts          目标类型推断、URL 规范化、名称建议
+  lib/components/        侧栏、条目列表、对话框、提示
+src-tauri/
+  src/model.rs           分类、条目、数据模型
+  src/store.rs           持久化、排序、增删改与恢复策略
+  src/validate.rs        目标校验与默认名称
+  src/shortcut.rs        Windows 快捷方式解析（目标、自带参数、工作目录）
+  src/launcher.rs        系统打开与带参数启动
+  src/commands.rs        Tauri 命令
+```
+
+## 首版验收路径
+
+1. 每个平台新建一个分类，添加一个网址、一个本地文件夹和一个应用，调整顺序后重启，再逐个点击打开。
+2. 移动一个已添加的文件后点击该条目，确认提示原因并可通过「编辑目标」修复，同时其他条目仍可正常使用。
+3. 拖动条目调整顺序、拖到左侧分类完成移动，并从系统把文件/文件夹拖进窗口；为 `.exe` 或 `.bat/.cmd` 填写启动参数后点击，确认参数生效。
