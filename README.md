@@ -4,6 +4,20 @@
 
 界面使用 Svelte 5 + TypeScript + Vite，桌面外壳与本地能力使用 Tauri 2 + Rust。
 
+## 界面预览
+
+按分类整理常用网址、文件夹和应用：
+
+![LaunchDock 主界面](docs/screenshots/main.png)
+
+添加链接时选择目标类型、填写目标并指定分类：
+
+![添加链接](docs/screenshots/add-link.png)
+
+在设置中调整外观和界面语言：
+
+![设置界面](docs/screenshots/settings.png)
+
 ## 功能
 
 - **分类浏览**：首次启动带「常用 / 工作 / 工具」三个分类，其中「常用」是默认分类，不可删除。
