@@ -59,6 +59,7 @@ export default {
   browse: "찾아보기…",
   name: "이름",
   namePlaceholder: "비워 두면 대상 이름 사용",
+  showArgs: "인수 표시",
   launchArgs: "실행 인수",
   optional: "선택 사항",
   argsHint: "앱에서 지원하는 경우 시작할 때 인수가 전달됩니다.",

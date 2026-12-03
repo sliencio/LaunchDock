@@ -42,6 +42,9 @@ pub struct LinkItem {
     /// Extra command line arguments, only used for `app` targets.
     #[serde(default)]
     pub args: String,
+    /// 是否在列表中显示此应用的参数输入框。
+    #[serde(default)]
+    pub show_args: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -117,6 +120,9 @@ impl AppData {
         // Links whose category disappeared belong to the default category.
         let default_id = self.default_category_id.clone();
         for link in &mut self.links {
+            if link.kind != TargetKind::App {
+                link.show_args = false;
+            }
             if !self.categories.iter().any(|c| c.id == link.category_id) {
                 link.category_id = default_id.clone();
             }

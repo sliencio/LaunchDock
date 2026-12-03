@@ -59,6 +59,7 @@ export default {
   browse: "Gözat…",
   name: "Ad",
   namePlaceholder: "Hedefin adını kullanmak için boş bırak",
+  showArgs: "Bağımsız değişkenleri göster",
   launchArgs: "Başlatma bağımsız değişkenleri",
   optional: "İsteğe bağlı",
   argsHint: "Destekleniyorsa bağımsız değişkenler başlatma sırasında uygulamaya iletilir.",

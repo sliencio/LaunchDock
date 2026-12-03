@@ -59,6 +59,7 @@ export default {
   browse: "Browse…",
   name: "Name",
   namePlaceholder: "Leave blank to use the target name",
+  showArgs: "Show arguments",
   launchArgs: "Launch arguments",
   optional: "Optional",
   argsHint: "Arguments are passed to the application when supported.",

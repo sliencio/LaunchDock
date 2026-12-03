@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
-import type { AppData, CreateResult, ImportResult, LinkInput, LoadResult } from "./types";
+import type { AppData, CreateResult, ImportResult, LinkArgsPatch, LinkInput, LoadResult } from "./types";
 
 export const loadData = () => invoke<LoadResult>("load_data");
 
@@ -20,6 +20,9 @@ export const createLink = (input: LinkInput) =>
 
 export const updateLink = (id: string, input: LinkInput) =>
   invoke<AppData>("update_link", { id, input });
+
+export const updateLinkArgs = (id: string, patch: LinkArgsPatch) =>
+  invoke<AppData>("update_link_args", { id, ...patch });
 
 export const deleteLink = (id: string) => invoke<AppData>("delete_link", { id });
 export const deleteLinks = (ids: string[]) => invoke<AppData>("delete_links", { ids });

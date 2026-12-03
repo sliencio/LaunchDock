@@ -6,6 +6,7 @@
     AppData,
     Category,
     DragState,
+    LinkArgsPatch,
     LinkInput,
     LinkItem,
     ToastMessage,
@@ -388,6 +389,10 @@
     }
   }
 
+  async function updateLinkArgs(id: string, patch: LinkArgsPatch) {
+    data = await api.updateLinkArgs(id, patch);
+  }
+
   async function saveLink(input: LinkInput) {
     if (!linkDialog) return;
 
@@ -450,6 +455,7 @@
           links={currentLinks}
           onAdd={addLink}
           onOpen={openLink}
+          onUpdateLinkArgs={updateLinkArgs}
           onReveal={revealLink}
           onCopy={copyTarget}
           onEdit={editLink}

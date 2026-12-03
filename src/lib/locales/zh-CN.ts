@@ -59,6 +59,7 @@ export default {
   browse: "浏览…",
   name: "名称",
   namePlaceholder: "留空则自动使用目标名称",
+  showArgs: "显示参数",
   launchArgs: "启动参数",
   optional: "可选",
   argsHint: "应用支持时，启动参数会传给目标程序。",

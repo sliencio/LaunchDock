@@ -59,6 +59,7 @@ export default {
   browse: "Durchsuchen…",
   name: "Name",
   namePlaceholder: "Leer lassen, um den Zielnamen zu verwenden",
+  showArgs: "Argumente anzeigen",
   launchArgs: "Startargumente",
   optional: "Optional",
   argsHint: "Unterstützte Argumente werden beim Start an die Anwendung übergeben.",

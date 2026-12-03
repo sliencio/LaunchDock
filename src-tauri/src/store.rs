@@ -214,6 +214,7 @@ impl Store {
                 kind: prepared.kind,
                 category_id: prepared.category_id,
                 args: prepared.args,
+                show_args: false,
             });
             Ok(())
         })?;
@@ -237,6 +238,44 @@ impl Store {
             link.kind = prepared.kind;
             link.category_id = prepared.category_id;
             link.args = prepared.args;
+            Ok(())
+        })
+    }
+
+    pub fn update_link_args(
+        &mut self,
+        id: &str,
+        args: Option<&str>,
+        show_args: Option<bool>,
+    ) -> Result<AppData, String> {
+        let (index, link) = self
+            .data
+            .links
+            .iter()
+            .enumerate()
+            .find(|(_, link)| link.id == id)
+            .ok_or_else(|| "条目不存在".to_string())?;
+        if link.kind != TargetKind::App {
+            return Err("只有应用条目支持编辑启动参数".into());
+        }
+
+        let args = args
+            .map(|value| validate_args(link.kind, &link.target, value))
+            .transpose()?;
+        if args.as_ref().is_none_or(|value| value == &link.args)
+            && show_args.is_none_or(|visible| visible == link.show_args)
+        {
+            return Ok(self.snapshot());
+        }
+
+        self.mutate(|data| {
+            let link = &mut data.links[index];
+            if let Some(args) = args {
+                link.args = args;
+            }
+            if let Some(show_args) = show_args {
+                link.show_args = show_args;
+            }
             Ok(())
         })
     }
@@ -402,6 +441,7 @@ impl Store {
                             kind,
                             category_id: category_id.to_string(),
                             args: String::new(),
+                            show_args: false,
                         });
                         added += 1;
                     }
@@ -1050,6 +1090,7 @@ mod tests {
         let snapshot = store.snapshot();
         assert_eq!(snapshot.version, DATA_VERSION);
         assert_eq!(snapshot.links[0].args, "");
+        assert!(!snapshot.links[0].show_args);
         assert!(store.warning().is_none());
 
         let _ = fs::remove_dir_all(&dir);
@@ -1113,6 +1154,58 @@ mod tests {
             args: "--x".into(),
         };
         assert!(test.store.create_link(bad).is_err());
+    }
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn inline_arguments_and_visibility_are_saved_independently() {
+        let mut test = test_store("inline-args");
+        let category = test.store.snapshot().default_category_id;
+        let exe = test.dir.join("tool.exe");
+        fs::write(&exe, b"stub").unwrap();
+        let input = LinkInput {
+            name: "工具".into(),
+            target: exe.to_str().unwrap().into(),
+            kind: TargetKind::App,
+            category_id: category,
+            args: "--old".into(),
+        };
+        let (data, id) = test.store.create_link(input.clone()).unwrap();
+        let (_, other_id) = test.store.create_link(input.clone()).unwrap();
+        assert!(!data.links[0].show_args);
+
+        test.store.update_link_args(&id, None, Some(true)).unwrap();
+        test.store
+            .update_link_args(&id, Some(r#"  --profile "work file"  "#), None)
+            .unwrap();
+        assert!(test
+            .store
+            .update_link_args(&id, Some(r#""invalid"#), Some(false))
+            .is_err());
+
+        let path = test.dir.join(DATA_FILE);
+        let data = Store::load(path.clone()).snapshot();
+        let link = data.links.iter().find(|link| link.id == id).unwrap();
+        let other = data.links.iter().find(|link| link.id == other_id).unwrap();
+        assert!(link.show_args);
+        assert_eq!(link.args, r#"--profile "work file""#);
+        assert!(!other.show_args);
+        assert_eq!(other.args, "--old");
+        assert!(test.store.update_link(&id, input.clone()).unwrap().links[0].show_args);
+
+        test.store.update_link_args(&id, None, Some(false)).unwrap();
+        let data = Store::load(path).snapshot();
+        assert!(!data.links[0].show_args);
+        assert_eq!(data.links[0].args, "--old");
+
+        let url = LinkInput {
+            kind: TargetKind::Url,
+            target: "https://example.com".into(),
+            args: String::new(),
+            ..input
+        };
+        let (_, url_id) = test.store.create_link(url).unwrap();
+        assert!(test.store.update_link_args(&url_id, None, Some(true)).is_err());
     }
 
     #[test]
@@ -1208,6 +1301,7 @@ mod tests {
             kind: TargetKind::Url,
             category_id: "gone".into(),
             args: String::new(),
+            show_args: false,
         });
         fs::write(&path, serde_json::to_string(&data).unwrap()).unwrap();
 

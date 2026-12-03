@@ -59,6 +59,7 @@ export default {
   browse: "Tallózás…",
   name: "Név",
   namePlaceholder: "Hagyja üresen a cél nevének használatához",
+  showArgs: "Argumentumok megjelenítése",
   launchArgs: "Indítási argumentumok",
   optional: "Nem kötelező",
   argsHint: "Ha az alkalmazás támogatja, az argumentumokat indításkor megkapja.",

@@ -59,6 +59,7 @@ export default {
   browse: "Przeglądaj…",
   name: "Nazwa",
   namePlaceholder: "Pozostaw puste, aby użyć nazwy celu",
+  showArgs: "Pokaż argumenty",
   launchArgs: "Argumenty uruchamiania",
   optional: "Opcjonalnie",
   argsHint: "Jeśli aplikacja je obsługuje, argumenty są przekazywane przy uruchomieniu.",

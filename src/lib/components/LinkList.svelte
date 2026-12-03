@@ -1,12 +1,12 @@
 <script lang="ts">
   import { onDestroy, tick } from "svelte";
-  import type { Category, DragState, LinkItem } from "../types";
-  import { t } from "../preferences.svelte";
+  import type { Category, DragState, LinkArgsPatch, LinkItem } from "../types";
+  import { localizedError, t } from "../preferences.svelte";
   import ActionIcon from "./ActionIcon.svelte";
   import KindIcon from "./KindIcon.svelte";
 
   let {
-    category, categories, links, onAdd, onOpen, onReveal, onCopy, onEdit, onDelete, onMove,
+    category, categories, links, onAdd, onOpen, onUpdateLinkArgs, onReveal, onCopy, onEdit, onDelete, onMove,
     onDeleteSelected, onMoveSelected,
     dragging, onDragLinkStart, onDragEnd, onPlaceLink, onDropLink,
     dropCategory = $bindable(null),
@@ -18,6 +18,7 @@
     onMoveSelected: (ids: string[], categoryId: string) => Promise<boolean>;
     onAdd: () => void;
     onOpen: (link: LinkItem) => void;
+    onUpdateLinkArgs: (id: string, patch: LinkArgsPatch) => Promise<void>;
     onReveal: (link: LinkItem) => void;
     onCopy: (link: LinkItem) => void;
     onEdit: (link: LinkItem) => void;
@@ -70,6 +71,10 @@
   let selecting = $state(false);
   let chosen = $state<string[]>([]);
   let batchBusy = $state(false);
+  const argsDrafts = $state<Record<string, string>>({});
+  const argsErrors = $state<Record<string, string>>({});
+  const argsBusy = $state<Record<string, boolean>>({});
+  const pendingArgs = new Map<string, Promise<boolean>>();
   const selectedIds = $derived(links.filter((link) => chosen.includes(link.id)).map((link) => link.id));
   const allSelected = $derived(links.length > 0 && selectedIds.length === links.length);
 
@@ -104,7 +109,63 @@
   function openFromRow(event: MouseEvent, link: LinkItem) {
     if (selecting) { toggleLink(link.id); return; }
     if (event.detail > 0 && blockedClick === link.id) return;
-    onOpen(link);
+    void runLink(link);
+  }
+
+  function patchArgs(link: LinkItem, patch: LinkArgsPatch): Promise<boolean> {
+    const { id } = link;
+    argsBusy[id] = true;
+    delete argsErrors[id];
+    const task = onUpdateLinkArgs(id, patch)
+      .then(() => {
+        delete argsDrafts[id];
+        return true;
+      })
+      .catch((error: unknown) => {
+        argsErrors[id] = localizedError(error);
+        return false;
+      })
+      .finally(() => {
+        pendingArgs.delete(id);
+        delete argsBusy[id];
+      });
+    pendingArgs.set(id, task);
+    return task;
+  }
+
+  async function saveArgs(link: LinkItem): Promise<boolean> {
+    const pending = pendingArgs.get(link.id);
+    if (pending) return pending;
+
+    const draft = argsDrafts[link.id];
+    if (draft !== undefined && draft.trim() !== link.args) {
+      return patchArgs(link, { args: draft });
+    }
+
+    delete argsDrafts[link.id];
+    delete argsErrors[link.id];
+    return true;
+  }
+
+  async function toggleArgs(link: LinkItem) {
+    if (argsBusy[link.id]) return;
+    const draft = argsDrafts[link.id];
+    const patch: LinkArgsPatch = { showArgs: !link.showArgs };
+    if (draft !== undefined && draft.trim() !== link.args) patch.args = draft;
+    if (await patchArgs(link, patch) && patch.showArgs) {
+      await tick();
+      document.getElementById("link-args-" + link.id)?.focus();
+    }
+  }
+
+  async function runLink(link: LinkItem) {
+    if (link.showArgs && !await saveArgs(link)) return;
+    onOpen(links.find((item) => item.id === link.id) ?? link);
+  }
+
+  async function editFromMenu(link: LinkItem) {
+    if (link.showArgs && !await saveArgs(link)) return;
+    onEdit(links.find((item) => item.id === link.id) ?? link);
   }
 
   function updateDropTarget(x: number, y: number) {
@@ -227,6 +288,7 @@
   }
 
   async function showMenu(event: MouseEvent, link: LinkItem) {
+    if (event.target instanceof HTMLInputElement && event.target.classList.contains("inline-args-input")) return;
     event.preventDefault();
     if (selecting) return;
     if (dragging || preview) return;
@@ -362,36 +424,74 @@
             style:--row-shift={rowShift(index) + "px"}
             oncontextmenu={(event) => showMenu(event, link)}
           >
-            {#if selecting}
-              <input class="row-checkbox" type="checkbox" aria-label={t("selectNamed", { name: link.name })} checked={selectedIds.includes(link.id)} onchange={() => toggleLink(link.id)} />
-            {:else}
-            <button
-              type="button"
-              class="icon-btn drag-handle"
-              title={t("dragReorder")}
-              aria-label={t("dragReorder")}
-              onpointerdown={(event) => startDrag(event, link, index)}
-              onclick={(event) => { if (event.detail === 0) void showMenu(event, link); }}
-            >
-              <ActionIcon name="grip" size={15} />
-            </button>
-            {/if}
-            <button
-              type="button"
-              class="link-main"
-              onclick={(event) => openFromRow(event, link)}
-              onpointerdown={(event) => startDrag(event, link, index)}
-              title={selecting ? t("selectNamed", { name: link.name }) : actionLabel(link)}
-            >
-              {@render linkDetails(link)}
-            </button>
-            {#if !selecting}
-            <button class="icon-btn primary-action" type="button" title={actionLabel(link)} aria-label={actionLabel(link)} onclick={() => onOpen(link)}>
-              <ActionIcon name={actionIcon(link)} />
-            </button>
-            <button class="icon-btn more-action" type="button" title={t("moreActions")} aria-label={t("moreActions")} aria-haspopup="menu" aria-expanded={menu?.link.id === link.id} onclick={(event) => showMenu(event, link)}>
-              <ActionIcon name="more" />
-            </button>
+            <div class="link-row-main">
+              {#if selecting}
+                <input class="row-checkbox" type="checkbox" aria-label={t("selectNamed", { name: link.name })} checked={selectedIds.includes(link.id)} onchange={() => toggleLink(link.id)} />
+              {:else}
+              <button
+                type="button"
+                class="icon-btn drag-handle"
+                title={t("dragReorder")}
+                aria-label={t("dragReorder")}
+                onpointerdown={(event) => startDrag(event, link, index)}
+                onclick={(event) => { if (event.detail === 0) void showMenu(event, link); }}
+              >
+                <ActionIcon name="grip" size={15} />
+              </button>
+              {/if}
+              <button
+                type="button"
+                class="link-main"
+                onclick={(event) => openFromRow(event, link)}
+                onpointerdown={(event) => startDrag(event, link, index)}
+                title={selecting ? t("selectNamed", { name: link.name }) : actionLabel(link)}
+              >
+                {@render linkDetails(link)}
+              </button>
+              {#if !selecting}
+              <button class="icon-btn primary-action" type="button" title={actionLabel(link)} aria-label={actionLabel(link)} onclick={() => runLink(link)}>
+                <ActionIcon name={actionIcon(link)} />
+              </button>
+              <button class="icon-btn more-action" type="button" title={t("moreActions")} aria-label={t("moreActions")} aria-haspopup="menu" aria-expanded={menu?.link.id === link.id} onclick={(event) => showMenu(event, link)}>
+                <ActionIcon name="more" />
+              </button>
+              {/if}
+            </div>
+            {#if !selecting && link.kind === "app"}
+              {#if link.showArgs}
+                <form class="inline-args" onsubmit={(event) => { event.preventDefault(); void saveArgs(link); }}>
+                  <input
+                    id={"link-args-" + link.id}
+                    class="input inline-args-input"
+                    aria-label={t("launchArgs")}
+                    aria-invalid={!!argsErrors[link.id]}
+                    aria-describedby={argsErrors[link.id] ? "link-args-error-" + link.id : undefined}
+                    autocomplete="off"
+                    spellcheck="false"
+                    dir="ltr"
+                    placeholder={t("launchArgs")}
+                    readonly={argsBusy[link.id]}
+                    value={argsDrafts[link.id] ?? link.args}
+                    oninput={(event) => {
+                      argsDrafts[link.id] = event.currentTarget.value;
+                      delete argsErrors[link.id];
+                    }}
+                    onkeydown={(event) => {
+                      if (event.key === "Escape" && !event.isComposing && !argsBusy[link.id]) {
+                        delete argsDrafts[link.id];
+                        delete argsErrors[link.id];
+                        event.currentTarget.value = link.args;
+                      }
+                    }}
+                  />
+                  <button class="btn" type="submit" disabled={argsBusy[link.id] || (argsDrafts[link.id] ?? link.args).trim() === link.args}>
+                    {argsBusy[link.id] ? t("saving") : t("save")}
+                  </button>
+                </form>
+              {/if}
+              {#if argsErrors[link.id]}
+                <p class="form-error inline-args-error" id={"link-args-error-" + link.id} role="alert">{argsErrors[link.id]}</p>
+              {/if}
             {/if}
           </li>
         {/each}
@@ -405,7 +505,7 @@
   <span class="link-text">
     <bdi class="link-name">{link.name}</bdi>
     <bdi class="link-target" dir="ltr" title={link.target}>
-      {link.target}{#if link.args}<span class="link-args"> {link.args}</span>{/if}
+      {link.target}
     </bdi>
   </span>
 {/snippet}
@@ -420,22 +520,43 @@
     bind:this={ghost}
     aria-hidden="true"
   >
-    <span class="icon-btn drag-handle"><ActionIcon name="grip" size={15} /></span>
-    <span class="link-main">{@render linkDetails(preview.link)}</span>
-    <span class="icon-btn primary-action"><ActionIcon name={actionIcon(preview.link)} /></span>
-    <span class="icon-btn more-action"><ActionIcon name="more" /></span>
+    <div class="link-row-main">
+      <span class="icon-btn drag-handle"><ActionIcon name="grip" size={15} /></span>
+      <span class="link-main">{@render linkDetails(preview.link)}</span>
+      <span class="icon-btn primary-action"><ActionIcon name={actionIcon(preview.link)} /></span>
+      <span class="icon-btn more-action"><ActionIcon name="more" /></span>
+    </div>
+    {#if preview.link.showArgs}
+      <div class="inline-args">
+        <span class="input inline-args-input" dir="ltr">{argsDrafts[preview.link.id] ?? preview.link.args}</span>
+        <span class="btn">{t("save")}</span>
+      </div>
+    {/if}
   </div>
 {/if}
 
 {#if menu && menuIndex >= 0}
   <div class="context-menu" role="menu" aria-label={t("moreActions")} style:left={`${menu.x}px`} style:top={`${menu.y}px`} bind:this={menuNode}>
-    <button type="button" role="menuitem" tabindex="-1" onclick={() => choose(onOpen)}>{actionLabel(menu.link)}</button>
+    <button type="button" role="menuitem" tabindex="-1" onclick={() => choose(runLink)}>{actionLabel(menu.link)}</button>
     {#if menu.link.kind !== "url"}
       <button type="button" role="menuitem" tabindex="-1" onclick={() => choose(onReveal)}>{t("reveal")}</button>
     {/if}
     <button type="button" role="menuitem" tabindex="-1" onclick={() => choose(onCopy)}>{t(menu.link.kind === "url" ? "copyUrl" : "copyPath")}</button>
     <div class="menu-separator" role="separator"></div>
-    <button type="button" role="menuitem" tabindex="-1" onclick={() => choose(onEdit)}>{t("editLink")}</button>
+    {#if menu.link.kind === "app"}
+      <button
+        type="button"
+        role="menuitemcheckbox"
+        tabindex="-1"
+        aria-checked={menu.link.showArgs}
+        disabled={argsBusy[menu.link.id]}
+        onclick={() => choose(toggleArgs)}
+      >
+        <span class="menu-check" aria-hidden="true">{menu.link.showArgs ? "✓" : ""}</span>
+        {t("showArgs")}
+      </button>
+    {/if}
+    <button type="button" role="menuitem" tabindex="-1" onclick={() => choose(editFromMenu)}>{t("editLink")}</button>
     <button type="button" role="menuitem" tabindex="-1" disabled={menuIndex === 0} onclick={() => choose((link) => onMove(link, -1))}>{t("moveUp")}</button>
     <button type="button" role="menuitem" tabindex="-1" disabled={menuIndex === links.length - 1} onclick={() => choose((link) => onMove(link, 1))}>{t("moveDown")}</button>
     <button type="button" role="menuitem" tabindex="-1" class="danger" onclick={() => choose(onDelete)}>{t("deleteLink")}</button>
@@ -514,13 +635,46 @@
   }
   .link-row {
     display: flex;
-    align-items: center;
-    gap: 7px;
+    flex-direction: column;
     padding: 5px 8px;
     border: 1px solid var(--border);
     border-radius: 10px;
     background: var(--panel);
   }
+  .link-row-main {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }
+
+  .inline-args {
+    display: flex;
+    gap: 6px;
+    margin: 4px 0 4px 35px;
+  }
+
+  .inline-args-input {
+    flex: 1;
+    min-width: 0;
+    text-align: left;
+  }
+
+  .inline-args span.inline-args-input {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .inline-args-error {
+    margin: 0 0 4px 35px;
+  }
+
+  .menu-check {
+    display: inline-block;
+    width: 1em;
+    color: var(--accent);
+  }
+
   .link-row:hover, .link-row:focus-within {
     border-color: var(--border-strong);
     box-shadow: var(--shadow-sm);
@@ -589,9 +743,6 @@
     font-size: 12px;
     color: var(--text-muted);
     text-align: start;
-  }
-  .link-args {
-    color: var(--text-faint);
   }
   .kind-icon {
     display: grid;

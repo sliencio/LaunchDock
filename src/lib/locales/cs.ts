@@ -59,6 +59,7 @@ export default {
   browse: "Procházet…",
   name: "Název",
   namePlaceholder: "Ponechte prázdné pro použití názvu cíle",
+  showArgs: "Zobrazit argumenty",
   launchArgs: "Argumenty spuštění",
   optional: "Volitelné",
   argsHint: "Pokud je aplikace podporuje, předají se jí argumenty při spuštění.",

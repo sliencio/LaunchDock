@@ -59,6 +59,7 @@ export default {
   browse: "Sfoglia…",
   name: "Nome",
   namePlaceholder: "Lascia vuoto per usare il nome della destinazione",
+  showArgs: "Mostra argomenti",
   launchArgs: "Argomenti di avvio",
   optional: "Facoltativo",
   argsHint: "Gli argomenti vengono passati all’applicazione, se supportati.",

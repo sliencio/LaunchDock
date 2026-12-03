@@ -59,6 +59,7 @@ export default {
   browse: "Procurar…",
   name: "Nome",
   namePlaceholder: "Deixe em branco para usar o nome do destino",
+  showArgs: "Mostrar argumentos",
   launchArgs: "Argumentos de inicialização",
   optional: "Opcional",
   argsHint: "Quando aceitos, os argumentos são enviados ao aplicativo.",

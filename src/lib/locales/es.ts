@@ -59,6 +59,7 @@ export default {
   browse: "Examinar…",
   name: "Nombre",
   namePlaceholder: "Deja vacío para usar el nombre del destino",
+  showArgs: "Mostrar argumentos",
   launchArgs: "Argumentos de inicio",
   optional: "Opcional",
   argsHint: "Si se admiten, los argumentos se pasan a la aplicación.",

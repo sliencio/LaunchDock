@@ -59,6 +59,7 @@ export default {
   browse: "瀏覽…",
   name: "名稱",
   namePlaceholder: "留空以使用目標名稱",
+  showArgs: "顯示參數",
   launchArgs: "啟動引數",
   optional: "選填",
   argsHint: "應用程式支援時，啟動引數會傳給目標程式。",

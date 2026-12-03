@@ -59,6 +59,7 @@ export default {
   browse: "参照…",
   name: "名前",
   namePlaceholder: "空欄の場合はリンク先の名前を使用",
+  showArgs: "引数を表示",
   launchArgs: "起動引数",
   optional: "任意",
   argsHint: "対応している場合は、起動時に引数がアプリに渡されます。",

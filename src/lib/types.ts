@@ -14,6 +14,12 @@ export interface LinkItem {
   categoryId: string;
   /** Extra command line arguments, only used for app targets. */
   args: string;
+  showArgs: boolean;
+}
+
+export interface LinkArgsPatch {
+  args?: string;
+  showArgs?: boolean;
 }
 
 export interface AppData {

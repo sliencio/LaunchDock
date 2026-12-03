@@ -59,6 +59,7 @@ export default {
   browse: "Parcourir…",
   name: "Nom",
   namePlaceholder: "Laissez vide pour utiliser le nom de la cible",
+  showArgs: "Afficher les arguments",
   launchArgs: "Arguments de lancement",
   optional: "Facultatif",
   argsHint: "Les arguments sont transmis à l’application si elle les prend en charge.",

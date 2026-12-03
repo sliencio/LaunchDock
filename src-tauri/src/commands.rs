@@ -83,6 +83,16 @@ pub fn update_link(
 }
 
 #[tauri::command]
+pub fn update_link_args(
+    state: State<'_, AppState>,
+    id: String,
+    args: Option<String>,
+    show_args: Option<bool>,
+) -> Result<AppData, String> {
+    lock_store(&state)?.update_link_args(&id, args.as_deref(), show_args)
+}
+
+#[tauri::command]
 pub fn delete_link(state: State<'_, AppState>, id: String) -> Result<AppData, String> {
     lock_store(&state)?.delete_link(&id)
 }
