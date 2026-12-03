@@ -161,6 +161,13 @@ fn validate_app(path: &Path) -> Result<(), String> {
 }
 
 #[cfg(target_os = "macos")]
+pub fn is_shell_script(path: &Path) -> bool {
+    path.extension()
+        .and_then(|ext| ext.to_str())
+        .is_some_and(|ext| ["sh", "bash", "zsh", "command"].iter().any(|item| ext.eq_ignore_ascii_case(item)))
+}
+
+#[cfg(target_os = "macos")]
 fn validate_app(path: &Path) -> Result<(), String> {
     use std::os::unix::fs::PermissionsExt;
 
@@ -174,6 +181,9 @@ fn validate_app(path: &Path) -> Result<(), String> {
         return Ok(());
     }
     let meta = std::fs::metadata(path).map_err(|err| format!("无法读取应用信息：{err}"))?;
+    if meta.is_file() && is_shell_script(path) {
+        return Ok(());
+    }
     if meta.permissions().mode() & 0o111 == 0 {
         return Err("应用或脚本需要可执行权限".into());
     }

@@ -27,6 +27,7 @@
   },
   "bundle": {
     "active": true,
+    "macOS": { "entitlements": "Entitlements.plist" },
     "targets": "all",
     "category": "Utility",
     "shortDescription": "分类快速启动器",

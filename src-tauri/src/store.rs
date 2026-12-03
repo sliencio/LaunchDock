@@ -1128,7 +1128,7 @@ mod tests {
 
     #[cfg(target_os = "macos")]
     #[test]
-    fn imports_macos_command_files_as_executable_apps() {
+    fn imports_macos_command_files_with_or_without_execute_permission() {
         use std::os::unix::fs::PermissionsExt;
 
         let mut test = test_store("command-import");
@@ -1138,14 +1138,18 @@ mod tests {
         let paths = vec![script.to_str().unwrap().to_string()];
 
         let result = test.store.import_paths(&category, paths.clone()).unwrap();
-        assert_eq!(result.added, 0);
-        assert_eq!(result.skipped.len(), 1);
-
-        fs::set_permissions(&script, fs::Permissions::from_mode(0o700)).unwrap();
-        let result = test.store.import_paths(&category, paths).unwrap();
         assert_eq!(result.added, 1);
+        assert!(result.skipped.is_empty());
         assert_eq!(result.data.links[0].kind, TargetKind::App);
         assert_eq!(result.data.links[0].name, "run");
+
+        let executable = test.dir.join("executable.command");
+        fs::write(&executable, b"#!/bin/sh\n").unwrap();
+        fs::set_permissions(&executable, fs::Permissions::from_mode(0o700)).unwrap();
+        let result = test.store.import_paths(&category, vec![executable.to_str().unwrap().to_string()]).unwrap();
+        assert_eq!(result.added, 1);
+        assert_eq!(result.data.links[1].kind, TargetKind::App);
+        assert_eq!(result.data.links[1].name, "executable");
     }
 
     #[cfg(target_os = "windows")]

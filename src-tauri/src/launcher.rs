@@ -23,6 +23,11 @@ pub fn open_link(app: &AppHandle, link: &LinkItem) -> Result<(), String> {
         .map_err(|reason| format!("无法打开「{}」：{reason}", link.name))?;
 
     if link.kind == TargetKind::App {
+        #[cfg(target_os = "macos")]
+        if crate::validate::is_shell_script(Path::new(&link.target)) {
+            return launch_shell_in_terminal(link, &args);
+        }
+
         if !args.is_empty() {
             return launch_with_args(link, &args);
         }
@@ -67,6 +72,69 @@ pub fn open_link(app: &AppHandle, link: &LinkItem) -> Result<(), String> {
     };
 
     result.map_err(|err| format!("打开「{}」失败：{err}", link.name))
+}
+
+#[cfg(target_os = "macos")]
+fn terminal_script_command(program: &Path, args: &[String]) -> Result<String, String> {
+    let absolute_program = if program.is_absolute() {
+        program.to_path_buf()
+    } else {
+        std::env::current_dir().map_err(|err| format!("无法读取当前目录：{err}"))?.join(program)
+    };
+    let program = absolute_program.as_path();
+    let text = std::fs::read_to_string(program)
+        .map_err(|err| format!("无法读取脚本：{err}"))?;
+    let shebang = text.lines().next().unwrap_or("").strip_prefix("#!").unwrap_or("").trim();
+    let (interpreter, interpreter_args) = if shebang.is_empty() {
+        (match program.extension().and_then(|ext| ext.to_str()).unwrap_or("").to_ascii_lowercase().as_str() {
+            "zsh" => "/bin/zsh",
+            _ => "/bin/bash",
+        }, Vec::new())
+    } else {
+        let parts = shell_words::split(shebang).map_err(|err| format!("脚本解释器格式无效：{err}"))?;
+        let executable = parts.first().ok_or("脚本解释器为空")?;
+        let name = Path::new(executable).file_name().and_then(|name| name.to_str()).unwrap_or("");
+        let shell_index = if name == "env" {
+            if parts.get(1).is_some_and(|part| part == "-S") { 2 } else { 1 }
+        } else { 0 };
+        let shell = parts.get(shell_index).and_then(|part| Path::new(part).file_name()).and_then(|part| part.to_str()).unwrap_or("");
+        let executable = match shell {
+            "sh" => "/bin/sh",
+            "bash" => "/bin/bash",
+            "zsh" => "/bin/zsh",
+            _ => return Err(format!("不支持的脚本解释器：{shebang}，请使用 sh、bash 或 zsh")),
+        };
+        (executable, parts.into_iter().skip(shell_index + 1).collect())
+    };
+    let parent = program.parent().filter(|dir| !dir.as_os_str().is_empty()).unwrap_or(Path::new("."));
+    let mut command = format!("cd -- {} && {}", shell_words::quote(&parent.to_string_lossy()), interpreter);
+    for arg in &interpreter_args {
+        command.push(' ');
+        command.push_str(&shell_words::quote(arg));
+    }
+    command.push(' ');
+    command.push_str(&shell_words::quote(&program.to_string_lossy()));
+    for arg in args {
+        command.push(' ');
+        command.push_str(&shell_words::quote(arg));
+    }
+    Ok(command)
+}
+
+#[cfg(target_os = "macos")]
+fn launch_shell_in_terminal(link: &LinkItem, args: &str) -> Result<(), String> {
+    let parsed = shell_words::split(args).map_err(|err| format!("启动参数格式无效：{err}"))?;
+    let command = terminal_script_command(Path::new(&link.target), &parsed)?;
+    let output = Command::new("osascript")
+        .arg("-e")
+        .arg("on run argv\n  tell application \"Terminal\"\n    activate\n    do script (item 1 of argv)\n  end tell\nend run")
+        .arg(&command)
+        .output()
+        .map_err(|err| format!("无法打开终端：{err}"))?;
+    if !output.status.success() {
+        return Err(format!("无法在终端启动「{}」：{}", link.name, String::from_utf8_lossy(&output.stderr).trim()));
+    }
+    Ok(())
 }
 
 fn launch_with_args(link: &LinkItem, args: &str) -> Result<(), String> {
@@ -297,5 +365,42 @@ mod tests {
 
         let written = fs::read_to_string(&out).unwrap();
         assert_eq!(written.trim(), "--from-link --user");
+    }
+}
+
+#[cfg(all(test, target_os = "macos"))]
+mod macos_shell_tests {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+
+    #[test]
+    fn shell_script_runs_without_execute_bit_with_safe_arguments_and_working_directory() {
+        let dir = std::env::temp_dir().join(format!("launchdock shell ' {}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let script = dir.join("test ' script.sh");
+        std::fs::write(&script, "#!/usr/bin/env bash\nprintf '%s\\n' \"$PWD\" \"$1\" \"$2\" > output.txt\n").unwrap();
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o644)).unwrap();
+        assert!(validate_target(TargetKind::App, script.to_str().unwrap()).is_ok());
+        let args = vec!["work file".into(), "$(touch injected) 'quoted'".into()];
+        let command = terminal_script_command(&script, &args).unwrap();
+        assert!(Command::new("/bin/sh").arg("-c").arg(command).status().unwrap().success());
+        let output = std::fs::read_to_string(dir.join("output.txt")).unwrap();
+        assert_eq!(output.lines().collect::<Vec<_>>(), vec![dir.to_str().unwrap(), args[0].as_str(), args[1].as_str()]);
+        assert!(!dir.join("injected").exists());
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn shell_shebang_options_and_defaults_are_preserved() {
+        let dir = std::env::temp_dir().join(format!("launchdock-shell-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let script = dir.join("test.sh");
+        std::fs::write(&script, "#!/bin/sh -e\nexit 0\n").unwrap();
+        assert!(terminal_script_command(&script, &[]).unwrap().contains("/bin/sh -e "));
+        std::fs::write(&script, "echo hello\n").unwrap();
+        assert!(terminal_script_command(&script, &[]).unwrap().contains("/bin/bash "));
+        std::fs::write(&script, "#!/usr/bin/python3\n").unwrap();
+        assert!(terminal_script_command(&script, &[]).is_err());
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }

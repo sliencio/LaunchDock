@@ -127,7 +127,7 @@ xattr -dr com.apple.quarantine /Applications/LaunchDock.app
 | 平台 | 支持情况 |
 | --- | --- |
 | Windows | `.exe` / `.com` 直接以参数启动；`.bat` / `.cmd` 通过 `cmd /C call` 执行；`.ps1` 通过 `powershell.exe -NoProfile -File` 执行；`.lnk` 解析到其目标程序后按上述规则启动，并保留快捷方式自带的参数和工作目录 |
-| macOS | `.app` 通过 `open --args` 传递；`.command` 等可执行脚本直接启动 |
+| macOS | `.app` 通过 `open --args` 传递；`.sh`、`.bash`、`.zsh` 和 `.command` 在终端中运行，支持参数，无需设置可执行权限 |
 | Linux | 可执行文件和带可执行权限的脚本直接启动；`.desktop` 不支持参数 |
 
 参数按 shell 规则拆分，支持单双引号，例如 `--profile "work file"`。保存时会检查引号是否成对；只有「应用」类型允许填写参数。
@@ -136,7 +136,7 @@ xattr -dr com.apple.quarantine /Applications/LaunchDock.app
 
 Windows 的批处理和控制台程序可能打开终端窗口。带参数的批处理通过 `cmd /C call` 启动，命令结束后窗口通常会关闭。
 
-可以从文件选择器选取或从系统拖入 `.ps1` 与 `.command`，二者都归为「应用」，可从列表直接编辑参数。`.ps1` 遵循系统的 PowerShell 执行策略。macOS 的 `.command` 需要可执行权限，并使用脚本指定的解释器。
+可以从文件选择器选取或从系统拖入 `.ps1` 与 `.command`，二者都归为「应用」，可从列表直接编辑参数。`.ps1` 遵循系统的 PowerShell 执行策略。macOS 的 Shell 脚本会在终端中使用脚本指定的 sh、bash 或 zsh 解释器运行；首次启动可能需要在系统提示中允许 LaunchDock 控制“终端”。
 
 快捷方式按其目标程序启动，因此不会继承 `.lnk` 中「以管理员身份运行」的设置；目标不是 `.exe/.com/.bat/.cmd/.ps1`（例如文档）、快捷方式损坏或目标不存在时，会给出原因并拒绝保存参数。
 
