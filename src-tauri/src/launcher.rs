@@ -27,6 +27,17 @@ pub fn open_link(app: &AppHandle, link: &LinkItem) -> Result<(), String> {
             return launch_with_args(link, &args);
         }
 
+        #[cfg(target_os = "windows")]
+        if let Ok(target) = resolve_target(&link.target) {
+            if target
+                .program
+                .extension()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("ps1"))
+            {
+                return launch_program(link, &target, &[]);
+            }
+        }
+
         #[cfg(target_os = "linux")]
         {
             if Path::new(&link.target).extension().and_then(|ext| ext.to_str()) == Some("desktop") {
@@ -61,11 +72,15 @@ pub fn open_link(app: &AppHandle, link: &LinkItem) -> Result<(), String> {
 fn launch_with_args(link: &LinkItem, args: &str) -> Result<(), String> {
     let parsed = shell_words::split(args).map_err(|err| format!("启动参数格式无效：{err}"))?;
     let target = resolve_target(&link.target)?;
+    launch_program(link, &target, &parsed)
+}
 
-    let mut command = build_command(&target.program, &target.preset_args, &parsed)?;
+fn launch_program(link: &LinkItem, target: &ResolvedTarget, args: &[String]) -> Result<(), String> {
+    let mut command = build_command(&target.program, &target.preset_args, args)?;
     if let Some(dir) = target
         .working_dir
-        .or_else(|| target.program.parent().map(Path::to_path_buf))
+        .as_deref()
+        .or_else(|| target.program.parent())
     {
         command.current_dir(dir);
     }
@@ -120,10 +135,15 @@ fn build_command(
             command.arg("/C").arg("call").arg(program);
             command
         }
+        "ps1" => {
+            let mut command = Command::new("powershell.exe");
+            command.arg("-NoProfile").arg("-File").arg(program);
+            command
+        }
         "exe" | "com" => Command::new(program),
         _ => {
             return Err(format!(
-                "{} 不支持自定义参数（支持 .exe、.com、.bat、.cmd）",
+                "{} 不支持自定义参数（支持 .exe、.com、.bat、.cmd、.ps1）",
                 program.display()
             ))
         }
@@ -227,6 +247,19 @@ mod tests {
     fn run_capture_command(command: &mut Command) {
         let status = command.status().expect("command should start");
         assert!(status.success(), "command exited with {status}");
+    }
+
+    #[test]
+    fn powershell_uses_file_and_passes_quoted_values_as_arguments() {
+        let script = Path::new(r"C:\我的脚本\Start Tool.PS1");
+        let args = ["-Profile".to_string(), "work file".to_string()];
+        let command = build_command(script, "", &args).unwrap();
+        assert_eq!(command.get_program(), "powershell.exe");
+        let actual: Vec<_> = command.get_args().collect();
+        assert_eq!(
+            actual,
+            ["-NoProfile", "-File", script.to_str().unwrap(), "-Profile", "work file"]
+        );
     }
 
     #[test]

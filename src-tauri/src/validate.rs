@@ -89,7 +89,7 @@ pub fn validate_args(kind: TargetKind, target: &str, args: &str) -> Result<Strin
             let resolved = crate::shortcut::resolve(Path::new(target))?;
             if !crate::shortcut::supports_args(&resolved.program) {
                 return Err(format!(
-                    "快捷方式指向的 {} 不支持自定义参数（需为 .exe/.com/.bat/.cmd）",
+                    "快捷方式指向的 {} 不支持自定义参数（需为 .exe/.com/.bat/.cmd/.ps1）",
                     resolved.program.display()
                 ));
             }
@@ -135,7 +135,7 @@ pub fn default_link_name(kind: TargetKind, target: &str) -> String {
 
 fn strip_app_suffix(name: &str) -> String {
     let lower = name.to_ascii_lowercase();
-    for suffix in [".exe", ".lnk", ".bat", ".cmd", ".com", ".desktop", ".app"] {
+    for suffix in [".exe", ".lnk", ".bat", ".cmd", ".com", ".ps1", ".desktop", ".app", ".command"] {
         if lower.ends_with(suffix) && name.len() > suffix.len() {
             return name[..name.len() - suffix.len()].to_string();
         }
@@ -153,7 +153,7 @@ fn validate_app(path: &Path) -> Result<(), String> {
         .and_then(|ext| ext.to_str())
         .unwrap_or_default()
         .to_ascii_lowercase();
-    const ALLOWED: &[&str] = &["exe", "lnk", "bat", "cmd", "com"];
+    const ALLOWED: &[&str] = &["exe", "lnk", "bat", "cmd", "com", "ps1"];
     if path.is_dir() || !ALLOWED.contains(&ext.as_str()) {
         return Err("请选择 .exe、.lnk 或脚本文件作为应用".into());
     }
@@ -260,10 +260,13 @@ mod tests {
     fn windows_app_must_be_launchable_extension() {
         let exe = temp_path("tool.exe");
         fs::write(&exe, b"stub").unwrap();
+        let ps1 = temp_path("tool.PS1");
+        fs::write(&ps1, b"stub").unwrap();
         let txt = temp_path("tool.txt");
         fs::write(&txt, b"stub").unwrap();
 
         assert!(validate_target(TargetKind::App, exe.to_str().unwrap()).is_ok());
+        assert!(validate_target(TargetKind::App, ps1.to_str().unwrap()).is_ok());
         assert!(validate_target(TargetKind::App, txt.to_str().unwrap()).is_err());
     }
 

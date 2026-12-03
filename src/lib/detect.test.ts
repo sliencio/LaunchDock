@@ -39,6 +39,13 @@ describe("guessKind", () => {
     expect(guessKind("./README.md")).toBe("file");
   });
 
+  it("识别 PowerShell 和 macOS 命令脚本", () => {
+    expect(guessKind("C:\\tools\\start.PS1")).toBe("app");
+    expect(guessKind("/Users/me/Scripts/start.command")).toBe("app");
+    expect(suggestName("C:\\tools\\start.ps1", "app")).toBe("start");
+    expect(suggestName("/Users/me/Scripts/start.command", "app")).toBe("start");
+  });
+
   it("ignores empty input and unsupported schemes", () => {
     expect(guessKind("   ")).toBeNull();
     expect(guessKind("ftp://example.com")).toBeNull();

@@ -3,7 +3,7 @@ import type { TargetKind } from "./types";
 const HTTP_URL = /^https?:\/\//i;
 const DOMAIN = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+(:\d+)?([/?#].*)?$/i;
 const WINDOWS_DRIVE = /^[a-zA-Z]:[\\/]/;
-const APP_EXTENSION = /\.(exe|lnk|bat|cmd|com|desktop|app)$/i;
+const APP_EXTENSION = /\.(exe|lnk|bat|cmd|com|ps1|desktop|app|command)$/i;
 
 /** Adds https:// to bare domains so the backend always receives a full URL. */
 export function normalizeUrl(value: string): string {

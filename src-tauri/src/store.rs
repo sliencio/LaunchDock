@@ -487,13 +487,14 @@ fn kind_from_path(path: &Path) -> TargetKind {
     }
 
     if cfg!(target_os = "windows") {
-        if ["exe", "lnk", "bat", "cmd", "com"].contains(&extension.as_str()) {
+        if ["exe", "lnk", "bat", "cmd", "com", "ps1"].contains(&extension.as_str()) {
             TargetKind::App
         } else {
             TargetKind::File
         }
     } else {
-        let is_script = ["desktop", "sh", "bash", "zsh"].contains(&extension.as_str());
+        let is_script = ["desktop", "sh", "bash", "zsh"].contains(&extension.as_str())
+            || (cfg!(target_os = "macos") && extension == "command");
         if is_script || is_executable_file(path) {
             TargetKind::App
         } else {
@@ -1114,11 +1115,37 @@ mod tests {
             TargetKind::App
         );
         assert_eq!(
+            kind_from_path(Path::new("C:\\apps\\run.PS1")),
+            TargetKind::App
+        );
+        assert_eq!(
             kind_from_path(Path::new("C:\\docs\\notes.txt")),
             TargetKind::File
         );
 
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn imports_macos_command_files_as_executable_apps() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let mut test = test_store("command-import");
+        let category = test.store.snapshot().default_category_id;
+        let script = test.dir.join("run.command");
+        fs::write(&script, b"#!/bin/sh\n").unwrap();
+        let paths = vec![script.to_str().unwrap().to_string()];
+
+        let result = test.store.import_paths(&category, paths.clone()).unwrap();
+        assert_eq!(result.added, 0);
+        assert_eq!(result.skipped.len(), 1);
+
+        fs::set_permissions(&script, fs::Permissions::from_mode(0o700)).unwrap();
+        let result = test.store.import_paths(&category, paths).unwrap();
+        assert_eq!(result.added, 1);
+        assert_eq!(result.data.links[0].kind, TargetKind::App);
+        assert_eq!(result.data.links[0].name, "run");
     }
 
     #[cfg(target_os = "windows")]

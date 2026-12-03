@@ -40,8 +40,6 @@
   let error = $state<string | null>(null);
 
   const isWindows = navigator.userAgent.includes("Windows");
-  const isMac =
-    typeof navigator !== "undefined" && navigator.userAgent.includes("Mac");
 
   function applyGuess() {
     if (kindTouched || mode === "edit") return;
@@ -60,11 +58,11 @@
     try {
       const selected = await openFileDialog({
         title: t("chooseTarget"),
-        directory: kind === "directory" || (kind === "app" && isMac),
+        directory: kind === "directory",
         multiple: false,
         filters:
           kind === "app" && isWindows
-            ? [{ name: t("app"), extensions: ["exe", "lnk", "bat", "cmd", "com"] }]
+            ? [{ name: t("app"), extensions: ["exe", "lnk", "bat", "cmd", "com", "ps1"] }]
             : undefined,
       });
       if (typeof selected === "string") {

@@ -31,7 +31,7 @@ pub fn supports_args(program: &Path) -> bool {
         .and_then(|ext| ext.to_str())
         .unwrap_or_default()
         .to_ascii_lowercase();
-    matches!(extension.as_str(), "exe" | "com" | "bat" | "cmd")
+    matches!(extension.as_str(), "exe" | "com" | "bat" | "cmd" | "ps1")
 }
 
 fn resolve_link(path: &Path, depth: u8) -> Result<LaunchTarget, String> {
@@ -199,6 +199,7 @@ mod tests {
         assert!(supports_args(Path::new("C:\\a\\tool.exe")));
         assert!(supports_args(Path::new("C:\\a\\run.BAT")));
         assert!(supports_args(Path::new("C:\\a\\run.cmd")));
+        assert!(supports_args(Path::new("C:\\a\\run.PS1")));
         assert!(!supports_args(Path::new("C:\\a\\notes.txt")));
         assert!(!supports_args(Path::new("C:\\a\\doc.pdf")));
     }
