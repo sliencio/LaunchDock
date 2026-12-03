@@ -1,6 +1,6 @@
 [package]
 name = "launchdock"
-version = "0.1.4"
+version = "0.1.5"
 description = "LaunchDock - category-based quick launcher"
 authors = ["LaunchDock"]
 edition = "2021"
