@@ -84,9 +84,9 @@ xattr -dr com.apple.quarantine /Applications/LaunchDock.app
 
 ### GitHub Actions 打包
 
-推送到 `main` 会先运行前端检查与测试，再并行生成 Windows x64 的 NSIS 安装包、macOS Apple Silicon 和 Intel 的 DMG，以及 Linux x64 的 DEB 和 AppImage。需要临时打包时，可以在 **Actions → Desktop packages → Run workflow** 手动运行。完成后，从该次运行的 **Artifacts** 下载对应平台的压缩包。 [GitHub Actions](https://github.com/sliencio/LaunchDock/actions/workflows/desktop-packages.yml)
+推送到 `main` 会运行前端检查与测试。需要测试包时，可以在 **Actions → Desktop packages → Run workflow** 手动打包，从该次运行的 **Artifacts** 下载对应平台的压缩包。 [GitHub Actions](https://github.com/sliencio/LaunchDock/actions/workflows/desktop-packages.yml)
 
-推送与应用版本一致的 `v` 标签（例如 `v0.1.0`）会触发同样的检查和打包。全部平台成功后，五个安装包会进入对应的 GitHub Release，带预发布后缀的标签会标记为预发布。 [GitHub Releases](https://github.com/sliencio/LaunchDock/releases)
+推送与应用版本一致的 `v` 标签（例如 `v0.1.0`）会检查并打包 Windows x64、macOS Apple Silicon 和 Intel、Linux x64。全部成功后，五个安装包会进入对应的 GitHub Release，带预发布后缀的标签会标记为预发布。 [GitHub Releases](https://github.com/sliencio/LaunchDock/releases)
 
 ## 数据位置
 
