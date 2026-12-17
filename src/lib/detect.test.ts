@@ -89,6 +89,15 @@ describe("suggestName", () => {
     expect(suggestName("example.com", "url")).toBe("example.com");
   });
 
+  it("为 GitHub 仓库链接使用仓库名", () => {
+    expect(suggestName("github.com/sliencio/LaunchDock", "url")).toBe("LaunchDock");
+    expect(suggestName("https://github.com/sliencio/LaunchDock.git", "url")).toBe("LaunchDock");
+    expect(suggestName("https://github.com/sliencio/LaunchDock/issues/8", "url")).toBe("LaunchDock");
+    expect(suggestName("https://github.com/sliencio/", "url")).toBe("github.com");
+    expect(suggestName("https://github.com/topics/desktop", "url")).toBe("github.com");
+    expect(suggestName("https://github.com/orgs/example/repositories", "url")).toBe("github.com");
+  });
+
   it("uses the file name without launch extensions", () => {
     expect(suggestName("C:\\tools\\notepad.exe", "app")).toBe("notepad");
     expect(suggestName("/home/me/report.pdf", "file")).toBe("report.pdf");

@@ -7,15 +7,16 @@ export type LocaleChoice = Locale | "system";
 
 const storageKey = "launchdock.preferences";
 
-function readPreferences(): { theme: Theme; language: LocaleChoice } {
+function readPreferences(): { theme: Theme; language: LocaleChoice; minimizeOnClose: boolean } {
   try {
     const saved = JSON.parse(localStorage.getItem(storageKey) ?? "{}");
     return {
+      minimizeOnClose: saved.minimizeOnClose === true,
       theme: saved.theme === "light" || saved.theme === "dark" ? saved.theme : "auto",
       language: typeof saved.language === "string" ? matchLocale(saved.language) ?? "system" : "system",
     };
   } catch {
-    return { theme: "auto", language: "system" };
+    return { theme: "auto", language: "system", minimizeOnClose: false };
   }
 }
 

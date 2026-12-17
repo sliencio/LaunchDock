@@ -1,4 +1,6 @@
 export default {
+  minimizeOnClose: "关闭窗口时最小化",
+  quitApplication: "退出程序",
   settings: "设置",
   personalization: "个性化",
   appearance: "外观",

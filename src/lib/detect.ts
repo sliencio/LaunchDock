@@ -5,6 +5,23 @@ const DOMAIN = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+
 const WINDOWS_DRIVE = /^[a-zA-Z]:[\\/]/;
 const APP_EXTENSION = /\.(exe|lnk|bat|cmd|com|ps1|desktop|app|command)$/i;
 
+const GITHUB_SECTIONS = new Set([
+  "about", "account", "apps", "codespaces", "collections", "contact", "enterprise", "events",
+  "explore", "features", "issues", "login", "logout", "marketplace", "new", "notifications",
+  "organizations", "orgs", "pricing", "pulls", "search", "security", "settings", "signup",
+  "sponsors", "topics", "trending", "users",
+]);
+
+function githubRepository(url: URL, host: string): string | undefined {
+  if (host !== "github.com") return;
+
+  const [, owner, segment] = url.pathname.split("/");
+  if (!owner || !segment || GITHUB_SECTIONS.has(owner.toLowerCase())) return;
+
+  const repository = segment.replace(/\.git$/i, "");
+  if (/^[\w-]+$/.test(owner) && /^[\w.-]+$/.test(repository)) return repository;
+}
+
 /** Adds https:// to bare domains so the backend always receives a full URL. */
 export function normalizeUrl(value: string): string {
   const trimmed = value.trim();
@@ -68,7 +85,8 @@ export function suggestName(target: string, kind: TargetKind): string {
   if (kind === "url") {
     try {
       const url = new URL(HTTP_URL.test(trimmed) ? trimmed : `https://${trimmed}`);
-      return url.hostname.replace(/^www\./i, "") || trimmed;
+      const host = url.hostname.replace(/^www\./i, "");
+      return githubRepository(url, host) ?? (host || trimmed);
     } catch {
       return trimmed;
     }

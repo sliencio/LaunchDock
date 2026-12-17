@@ -30,6 +30,7 @@ opt-level = "s"
 strip = true
 
 [target."cfg(windows)".dependencies]
+tauri = { version = "2", features = ["tray-icon"] }
 lnk = "0.6.3"
 
 [target."cfg(windows)".dev-dependencies]

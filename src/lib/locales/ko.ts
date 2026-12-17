@@ -1,4 +1,6 @@
 export default {
+  minimizeOnClose: "닫을 때 최소화",
+  quitApplication: "종료",
   settings: "설정",
   personalization: "개인 설정",
   appearance: "모양",

@@ -1,4 +1,6 @@
 export default {
+  minimizeOnClose: "Сворачивать при закрытии",
+  quitApplication: "Выход",
   settings: "Настройки",
   personalization: "Персонализация",
   appearance: "Внешний вид",

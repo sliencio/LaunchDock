@@ -1,4 +1,6 @@
 export default {
+  minimizeOnClose: "Při zavření minimalizovat",
+  quitApplication: "Ukončit",
   settings: "Nastavení",
   personalization: "Přizpůsobení",
   appearance: "Vzhled",

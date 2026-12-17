@@ -5,6 +5,7 @@ mod model;
 mod shortcut;
 mod store;
 mod validate;
+mod window_behavior;
 
 use commands::AppState;
 use std::sync::Mutex;
@@ -12,6 +13,8 @@ use tauri::Manager;
 
 pub fn run() {
     tauri::Builder::default()
+        .manage(window_behavior::CloseBehavior::default())
+        .on_window_event(window_behavior::on_window_event)
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
@@ -23,6 +26,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::load_data,
+            window_behavior::set_close_behavior,
             commands::create_category,
             commands::rename_category,
             commands::delete_category,

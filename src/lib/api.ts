@@ -1,6 +1,9 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { AppData, CreateResult, ImportResult, LinkArgsPatch, LinkInput, LoadResult } from "./types";
 
+export const setCloseBehavior = (minimize: boolean, openLabel: string, quitLabel: string) =>
+  invoke<void>("set_close_behavior", { minimize, openLabel, quitLabel });
+
 export const loadData = () => invoke<LoadResult>("load_data");
 
 export const createCategory = (name: string) =>

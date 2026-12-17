@@ -1,4 +1,6 @@
 export default {
+  minimizeOnClose: "Kis méret bezáráskor",
+  quitApplication: "Kilépés",
   settings: "Beállítások",
   personalization: "Személyre szabás",
   appearance: "Megjelenés",

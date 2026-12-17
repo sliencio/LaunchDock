@@ -13,7 +13,7 @@
   } from "./lib/types";
   import * as api from "./lib/api";
   import { rememberCategory, restoreCategory } from "./lib/selected-category";
-  import { localizedError, applyPreferences, currentLocale, observeSystemTheme, refreshSystemLocale, t } from "./lib/preferences.svelte";
+  import { localizedError, applyPreferences, currentLocale, observeSystemTheme, preferences, refreshSystemLocale, t } from "./lib/preferences.svelte";
   import CategorySidebar from "./lib/components/CategorySidebar.svelte";
   import LinkList from "./lib/components/LinkList.svelte";
   import LinkDialog from "./lib/components/LinkDialog.svelte";
@@ -152,6 +152,12 @@
   });
 
   $effect(applyPreferences);
+
+  $effect(() => {
+    if (!inTauri()) return;
+    void api.setCloseBehavior(preferences.minimizeOnClose, t("open"), t("quitApplication"))
+      .catch((error) => pushToast("error", localizedError(error)));
+  });
 
   // 分组变更后保留有效的选中项。
   $effect(() => {

@@ -1,4 +1,6 @@
 export default {
+  minimizeOnClose: "Kapatırken simge durumuna küçült",
+  quitApplication: "Çıkış",
   settings: "Ayarlar",
   personalization: "Kişiselleştirme",
   appearance: "Görünüm",

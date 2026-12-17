@@ -1,4 +1,6 @@
 export default {
+  minimizeOnClose: "Réduire à la fermeture",
+  quitApplication: "Quitter",
   settings: "Paramètres",
   personalization: "Personnalisation",
   appearance: "Apparence",

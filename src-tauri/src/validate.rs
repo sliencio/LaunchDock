@@ -118,7 +118,10 @@ pub fn default_link_name(kind: TargetKind, target: &str) -> String {
     match kind {
         TargetKind::Url => Url::parse(target)
             .ok()
-            .and_then(|url| url.host_str().map(|host| host.trim_start_matches("www.").to_string()))
+            .and_then(|url| {
+                let host = url.host_str()?.trim_start_matches("www.");
+                Some(github_repository(&url, host).unwrap_or(host).to_string())
+            })
             .filter(|host| !host.is_empty())
             .unwrap_or_else(|| target.to_string()),
         _ => {
@@ -131,6 +134,37 @@ pub fn default_link_name(kind: TargetKind, target: &str) -> String {
             strip_app_suffix(&name)
         }
     }
+}
+
+fn github_repository<'a>(url: &'a Url, host: &str) -> Option<&'a str> {
+    if host != "github.com" {
+        return None;
+    }
+
+    let mut segments = url.path_segments()?;
+    let owner = segments.next()?;
+    let segment = segments.next()?;
+    const SECTIONS: &[&str] = &[
+        "about", "account", "apps", "codespaces", "collections", "contact", "enterprise", "events",
+        "explore", "features", "issues", "login", "logout", "marketplace", "new", "notifications",
+        "organizations", "orgs", "pricing", "pulls", "search", "security", "settings", "signup",
+        "sponsors", "topics", "trending", "users",
+    ];
+    if owner.is_empty()
+        || !owner.bytes().all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-'))
+        || SECTIONS.iter().any(|section| owner.eq_ignore_ascii_case(section))
+    {
+        return None;
+    }
+
+    let repository = if segment.to_ascii_lowercase().ends_with(".git") {
+        &segment[..segment.len() - 4]
+    } else {
+        segment
+    };
+    (!repository.is_empty()
+        && repository.bytes().all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'_' | b'-' | b'.')))
+    .then_some(repository)
 }
 
 fn strip_app_suffix(name: &str) -> String {
@@ -294,6 +328,21 @@ mod tests {
             default_link_name(TargetKind::Directory, "/home/me/Documents"),
             "Documents"
         );
+    }
+
+    #[test]
+    fn github_repository_urls_use_the_repository_name() {
+        for (target, name) in [
+            ("https://github.com/sliencio/LaunchDock", "LaunchDock"),
+            ("https://github.com/sliencio/LaunchDock.git", "LaunchDock"),
+            ("https://github.com/sliencio/LaunchDock/issues/8", "LaunchDock"),
+            ("https://github.com/sliencio", "github.com"),
+            ("https://github.com/topics/desktop", "github.com"),
+            ("https://github.com/orgs/example/repositories", "github.com"),
+            ("https://example.com/sliencio/LaunchDock", "example.com"),
+        ] {
+            assert_eq!(default_link_name(TargetKind::Url, target), name);
+        }
     }
 
     #[test]
